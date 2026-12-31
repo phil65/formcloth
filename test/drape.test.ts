@@ -20,6 +20,20 @@ import { garmentObject, mannequinObject } from '../src/three/index.js'
 import { presets } from '../demo/presets.js'
 
 const empty: BodyMesh = { positions: new Float32Array(), index: new Uint32Array() }
+test('triangulation rejects finite coordinates that overflow Float32 positions', () => {
+  const p = buildGarment({ waistband: 'StraightWB' })
+  p.panels['band-1']!.translation = [1e39, 1, 0]
+  expect(() => triangulate(p)).toThrow('Float32')
+})
+
+test('pins must be integer vertex indices, including the first and last vertices', () => {
+  const p = buildGarment({ waistband: 'StraightWB' })
+  const count = triangulate(p).flat.length
+  for (const i of [-1, count, 99999, 0.5, NaN])
+    expect(() => drape(p, empty, { pins: [0, i], frames: 1 })).toThrow(/pin/i)
+  expect(() => drape(p, empty, { pins: [0, count - 1], frames: 1 })).not.toThrow()
+})
+
 test('mannequin spans the requested height and faces positive z', () => {
   const skin = mannequin({ height: 1.8 })
   const ys = skin.positions.filter((_, i) => i % 3 === 1)

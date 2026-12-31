@@ -16,6 +16,7 @@ import {
   triangulate,
   chance,
   Panel,
+  Tee,
 } from '../src/index.js'
 import { presets } from '../demo/presets.js'
 
@@ -37,6 +38,13 @@ test('one table drives validation, guide and schema', () => {
   expect(checkGarment({ top: 'strapless', sleeve: 0.2 }).warnings[0]).toContain('Omit')
   expect(() => buildGarment({ length: 1 })).toThrow('Add top')
 })
+test('undefined measurements and garment options behave like omitted fields', () => {
+  expect(measures({ height: undefined, waistHeight: undefined })).toEqual(measures())
+  expect(checkGarment({ top: 'Tee', sleeve: undefined })).toEqual(checkGarment({ top: 'Tee' }))
+  expect(Tee({}, { sleeve: undefined }).assembly().panels['left-sleeve']!.wrap!.length).toBe(0.205)
+  expect(buildGarment({ top: 'Tee', sleeve: 0 }).panels['left-sleeve']).toBeUndefined()
+})
+
 test('derived lengths accept structural figure measures and named choices repeat independently', () => {
   const figure = { ...standardBody, eyeHeight: 1.55, soleHeight: 0, waist: 0.9, height: 1.85 }
   expect(measures(figure).waistHeight).toBeCloseTo(1.85 * 0.608)

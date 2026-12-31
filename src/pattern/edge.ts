@@ -317,8 +317,11 @@ export class EdgeSequence extends Shape {
     return polyOffset(points, amount, distance(this.start, this.end) < 1e-7)
   }
   isSelfIntersecting() {
+    if (!this.edges.length) return false
+    const closed = distance(this.start, this.end) < 1e-7
     const points = this.edges.flatMap((e) => (e.kind === 'line' ? [e.start] : e.linearize(0.004).slice(0, -1)))
-    return !!crossing(points)
+    if (!closed) points.push(this.end)
+    return !!crossing(points, closed)
   }
   edgeAt(index: number) {
     const edge = this.edges[index]
@@ -356,20 +359,19 @@ function intersection(a: Point, b: Point, c: Point, d: Point) {
     r = cross(w, u) / det
   if (t >= 0 && t <= 1 && r >= 0 && r <= 1) return mix(a, b, t)
 }
-function crossing(points: Point[]) {
-  const n = points.length
-  const segments = points
-    .map((a, i) => {
-      const b = points[(i + 1) % n]!
-      return { i, a, b, min: Math.min(a[0], b[0]), max: Math.max(a[0], b[0]) }
-    })
-    .sort((a, b) => a.min - b.min)
+function crossing(points: Point[], closed = true) {
+  const n = closed ? points.length : points.length - 1
+  const segments = Array.from({ length: n }, (_, i) => {
+    const a = points[i]!,
+      b = points[i + 1] ?? points[0]!
+    return { i, a, b, min: Math.min(a[0], b[0]), max: Math.max(a[0], b[0]) }
+  }).sort((a, b) => a.min - b.min)
   for (const [k, s] of segments.entries()) {
     for (let j = k + 1; j < n; j++) {
       const t = segments[j]!
       if (t.min > s.max) break
       const between = Math.abs(s.i - t.i)
-      if (between === 1 || between === n - 1) continue
+      if (between === 1 || (closed && between === n - 1)) continue
       const point = intersection(s.a, s.b, t.a, t.b)
       if (point) return { i: Math.min(s.i, t.i), j: Math.max(s.i, t.i), point }
     }

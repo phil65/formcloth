@@ -6,6 +6,12 @@ const draft = (options: object = {}, edges: unknown = [edge]) => ({
   panels: { p: { name: 'p', outline: { edges }, ...options } },
   stitches: [],
 })
+test('JSON seam allowances must be finite and nonnegative', () => {
+  for (const seamAllowance of [-0.01, NaN, Infinity])
+    expect(() => fromJson(draft({ seamAllowance }))).toThrow('seamAllowance')
+  expect(fromJson(draft({ seamAllowance: 0 })).panels.p!.seamAllowance).toBe(0)
+})
+
 test('JSON reader diagnoses malformed containers and stitch data', () => {
   for (const data of [
     null,

@@ -117,7 +117,11 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
     lambda: 0,
   }))
   if (options.pins) {
-    for (const i of options.pins) inverse[3 * i] = 0
+    for (const i of options.pins) {
+      if (!Number.isInteger(i) || i < 0 || i >= flat.length)
+        throw new Error(`Invalid pin ${i}. Use an integer vertex index from 0 to ${flat.length - 1}`)
+      inverse[3 * i] = 0
+    }
   } else {
     let top = -Infinity
     for (let k = 1; k < p.length; k += 3) top = Math.max(top, p[k]!)

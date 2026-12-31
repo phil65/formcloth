@@ -164,5 +164,5 @@ function bodice(body: Body, g: Garment, fitted: boolean, bare = false) {
 }
 export const Shirt = (body: Body = {}, g: Garment = {}) => bodice(body, g, false)
 export const FittedShirt = (body: Body = {}, g: Garment = {}) => bodice(body, g, true)
-export const Tee = (body: Body = {}, g: Garment = {}) => Shirt(body, { sleeve: 0.205, ...g })
+export const Tee = (body: Body = {}, g: Garment = {}) => Shirt(body, { ...g, sleeve: g.sleeve ?? 0.205 })
 export const strapless = (body: Body = {}, g: Garment = {}) => bodice(body, g, true, true)

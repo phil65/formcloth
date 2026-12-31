@@ -21,6 +21,29 @@ test('exports and settings stay separate', async () => {
   expect(a.options.color).toBe('#694c93')
 })
 const wrap = (body: string) => 'export default function garment(body, dice, set) {\n' + body + '\n}'
+test('programs bound panel placement, wrap dimensions and seam allowances', async () => {
+  const source = wrap("return pattern([panel('p',[line([0,0],[1,0]),line([1,0],[0,1]),line([0,1],[0,0])],set)])")
+  const run = (set: Record<string, unknown>) => runProgram(source, {}, { set })
+  await expect(run({ translation: [1e39, 1, 0] })).rejects.toThrow('translation')
+  await expect(run({ pivot: [0, -101] })).rejects.toThrow('pivot')
+  await expect(run({ seamAllowance: 1e10 })).rejects.toThrow('seamAllowance')
+  const base = { widths: [1, 1], radii: [1, 1], length: 1, span: 1, angle: 0 }
+  for (const fields of [
+    { widths: [1, 101] },
+    { radii: [-101, 1] },
+    { length: 101 },
+    { arcRadius: 101 },
+    { leg: -101 },
+    { rise: 101 },
+    { shoulder: 101 },
+    { aspect: 1e39 },
+    { aspect: 1e-39 },
+  ])
+    await expect(run({ wrap: { ...base, ...fields } })).rejects.toThrow('wrap')
+  const result = await run({ translation: [-100, 1, 100], pivot: [100, 0], seamAllowance: 1 })
+  expect(result.pattern.panels.p!.seamAllowance).toBe(1)
+})
+
 for (const [kind, body] of Object.entries({
   clock: 'return Date.now()',
   network: 'return fetch("url")',

@@ -1,3 +1,5 @@
+import { defined } from '../defined.js'
+import { bounds } from './bounds.js'
 import { signedArea, distance, EdgeSequence, sub, type Edge, type Point, rad } from './edge.js'
 
 export type Vec3 = [number, number, number]
@@ -71,7 +73,7 @@ export class Panel {
     options: PanelOptions = {},
   ) {
     this.outline = edges instanceof EdgeSequence ? edges : new EdgeSequence(edges)
-    Object.assign(this, options)
+    Object.assign(this, defined(options))
   }
   get displayColor() {
     return /^#[\da-f]{6}$/i.test(this.color) ? this.color : '#247e86'
@@ -80,17 +82,7 @@ export class Panel {
     return this.outline.edges
   }
   bbox() {
-    let left = Infinity,
-      right = -Infinity,
-      bottom = Infinity,
-      top = -Infinity
-    for (const [x, y] of this.outline.linearize(0.002)) {
-      left = Math.min(left, x)
-      right = Math.max(right, x)
-      bottom = Math.min(bottom, y)
-      top = Math.max(top, y)
-    }
-    return { left, right, top, bottom, width: right - left, height: top - bottom }
+    return bounds(this.outline.linearize(0.002))
   }
   area() {
     return Math.abs(signedArea(this.outline.linearize(0.001)))

@@ -129,8 +129,11 @@ export function triangulate(pattern: Pattern, step = 0.035): ClothMesh {
       stitches.push([a.vertex, b.vertex])
     }
   }
+  const vertices = new Float32Array(positions)
+  if (!vertices.every(Number.isFinite))
+    throw new Error('Mesh positions must fit in finite Float32 values. Check panel placement and wrap dimensions')
   return {
-    positions: new Float32Array(positions),
+    positions: vertices,
     index: new Uint32Array(index),
     flat,
     colors: new Uint8Array(colors),

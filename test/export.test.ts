@@ -1,5 +1,29 @@
 import { test, expect } from 'bun:test'
-import { buildGarment, Panel, line, signedArea, toSvg, toDxf, type Point } from '../src/index.js'
+import { buildGarment, Component, Panel, line, signedArea, toSvg, toDxf, type Point } from '../src/index.js'
+
+test('wide godet cut tips stay inside the SVG and corresponding DXF sheet', () => {
+  const p = buildGarment({ bottom: 'GodetSkirt', seamAllowance: 0.08 })
+  const svg = toSvg(p)
+  const [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)!
+  const polygons = [...svg.matchAll(/<polygon points="([^"]+)"/g)]
+  expect(polygons).toHaveLength(2 * Object.keys(p.panels).length)
+  const svgPoints = polygons.flatMap((m) => m[1]!.split(' ').map((pair) => pair.split(',').map(Number) as Point))
+  const dxfPoints = [...toDxf(p).matchAll(/VERTEX\r\n8\r\n(?:CUT|SEAM)\r\n10\r\n([^\r]+)\r\n20\r\n([^\r]+)/g)].map(
+    (m) => [Number(m[1]), Number(m[2])] as Point,
+  )
+  expect(dxfPoints).toHaveLength(svgPoints.length - Object.keys(p.panels).length)
+  for (const points of [svgPoints, dxfPoints])
+    expect(points.every(([x, y]) => x >= 30 && x <= Number(w) - 30 && y >= 30 && y <= Number(h) - 30)).toBeTrue()
+})
+
+test('label fallback stays at the panel midpoint when no horizontal chord is available', () => {
+  const p = new Panel('flat', [line([2, 3], [2.2, 3]), line([2.2, 3], [2, 3])], { seamAllowance: 0 })
+  const dxf = toDxf(new Component([p]).assembly())
+  const [, x, y] = /TEXT\r\n8\r\nTEXT\r\n10\r\n([^\r]+)\r\n20\r\n([^\r]+)/.exec(dxf)!
+  const [, left, bottom] = /VERTEX\r\n8\r\nSEAM\r\n10\r\n([^\r]+)\r\n20\r\n([^\r]+)/.exec(dxf)!
+  expect(Number(x) - Number(left)).toBeCloseTo(100)
+  expect(Number(y)).toBe(Number(bottom))
+})
 
 test('no separate cut polygon or CUT polyline at zero allowance', () => {
   const p = buildGarment({ top: 'FittedShirt', seamAllowance: 0 })

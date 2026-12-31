@@ -23,6 +23,9 @@ export function checkPattern({ panels, stitches }: Pattern): Check {
       if (!Number.isFinite(l) || l < 1e-6 || !e.start.every(Number.isFinite)) {
         valid = false
         errors.push(`${name} edge ${i} is degenerate. Remove it or give it distinct finite endpoints`)
+      } else if (l >= 100) {
+        valid = false
+        errors.push(`${name} edge ${i} is too long. Use metres and keep each edge shorter than 100 m`)
       }
     }
     if (!valid || !p.edges.length) continue

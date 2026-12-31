@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Bounded program placement and seam allowances, rejected invalid JSON allowances and drape pins, and added
+  diagnostics for oversized edges and mesh positions that overflow Float32.
+- Fixed open-path crossing detection and preserved defaults for explicitly undefined options and measurements.
+- Included cut miters in SVG and DXF sheet bounds and centered fallback labels on their panels.
+- Removed stray TypeScript compiler settings from the package manifest.
 - Blocked implicit regex compilation and top-level returns in garment programs. Global errors now use parser
   locations. Panel and coordinate limits run before curve integration, which now uses relative tolerance.
 - Validated JSON edge controls, wraps, stitch data and transforms. Normalized rotations and guarded invalid

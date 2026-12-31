@@ -91,12 +91,13 @@ export function fromJson(input: unknown): Pattern {
         'Use finite wrap widths and radii pairs, span, angle and offsets with positive widths, length and aspect',
       )
     if (vector(rotation, 4) && !rotation.some(Boolean)) throw new Error('Use a nonzero quaternion')
+    if (!Number.isFinite(seamAllowance) || seamAllowance < 0)
+      throw new Error('Use a finite nonnegative seamAllowance in metres')
     if (
       !vector(pivot, 2) ||
       !vector(translation, 3) ||
       !(vector(rotation, 3) || vector(rotation, 4)) ||
       !Number.isFinite(grainline) ||
-      !Number.isFinite(seamAllowance) ||
       typeof label !== 'string' ||
       typeof color !== 'string'
     )

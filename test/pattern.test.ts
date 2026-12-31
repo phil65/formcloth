@@ -45,6 +45,44 @@ test('walk a path by arclength and offset to the left', () => {
   expect(path.offset(0.1).length()).toBeCloseTo(3.2)
   expect(arc([0, 0], 2, 0, 180).offset(0.5).length()).toBeCloseTo(Math.PI * 1.5)
 })
+test('open paths include the final segment when checking crossings', () => {
+  const path = new EdgeSequence([line([0, 0], [2, 0]), line([2, 0], [2, 2]), line([2, 2], [1, -1])])
+  expect(path.isSelfIntersecting()).toBeTrue()
+})
+
+test('open spirals have no implicit closing segment', () => {
+  const path = new EdgeSequence([
+    line([0, 0], [3, 0]),
+    line([3, 0], [3, 3]),
+    line([3, 3], [1, 3]),
+    line([1, 3], [1, 1]),
+    line([1, 1], [2, 1]),
+    line([2, 1], [2, 2]),
+    line([2, 2], [1.5, 2]),
+  ])
+  expect(path.isSelfIntersecting()).toBeFalse()
+  expect(new EdgeSequence([]).isSelfIntersecting()).toBeFalse()
+})
+
+test('panels retain defaults when optional settings are explicitly undefined', () => {
+  const p = new Panel('p', square(), {
+    rotation: undefined,
+    pivot: undefined,
+    translation: undefined,
+    seamAllowance: 0,
+  })
+  expect(checkPattern(new Component([p]).assembly()).ok).toBeTrue()
+  expect(p.position([1, 1])).toEqual([1, 1, 0])
+  expect(p.seamAllowance).toBe(0)
+})
+
+test('oversized edges produce a diagnostic before outline sampling', () => {
+  const p = new Panel('huge', square().scale(1e7))
+  const result = checkPattern(new Component([p]).assembly())
+  expect(result.ok).toBeFalse()
+  expect(result.errors.join()).toContain('huge edge 0')
+})
+
 test('darts and custom cuts fit the requested interval', () => {
   const edge = line([0, 0], [1, 0])
   const dart = insertDart(edge, 0.5, 0.2, 0.3)

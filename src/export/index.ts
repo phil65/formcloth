@@ -1,4 +1,5 @@
 import { add, sub, mul, rad, signedArea, type Pattern, type Point, type Panel } from '../pattern/index.js'
+import { bounds } from '../pattern/bounds.js'
 export * from './json.js'
 
 const palette = ['#b63242', '#245ab0', '#167249', '#c65d18', '#8049ac', '#1a879a']
@@ -11,9 +12,9 @@ function paths(p: Panel) {
     p.seamAllowance === 0
       ? []
       : p.outline.offset(-Math.sign(signedArea(seam)) * p.seamAllowance, 0.004).edges.map((e) => e.start)
-  const { width, height, left, bottom } = p.bbox()
+  const { width, height, left, right, bottom, top } = bounds(seam)
   // Locate a long chord inside the piece, including on annular sectors.
-  let center: Point = [0, 0],
+  let center: Point = [(left + right) / 2, (bottom + top) / 2],
     best = 0
   for (let j = 1; j <= 16; j++) {
     const y = bottom + (height * j) / 17
@@ -34,19 +35,20 @@ function paths(p: Panel) {
   }
   const theta = p.grainline * rad
   const v = mul([Math.cos(theta), Math.sin(theta)], Math.min(0.06, height * 0.16, width * 0.16))
-  return { seam, cut, center, grain: [sub(center, v), add(center, v)], left, bottom, width, height }
+  return { seam, cut, center, grain: [sub(center, v), add(center, v)] }
 }
 function layout(pattern: Pattern) {
-  let x = 0.03,
-    y = 0.03,
+  const margin = 0.03
+  let x = margin,
+    y = margin,
     row = 0,
     width = 0.2
   const pieces = Object.values(pattern.panels).map((p) => {
-    const { seam, cut, center, grain, left, bottom, width: w, height: h } = paths(p)
-    const margin = 0.03 + p.seamAllowance * 2
+    const { seam, cut, center, grain } = paths(p)
+    const { left, bottom, width: w, height: h } = bounds(seam, cut)
     if (x + w + 2 * margin > 1.55 && row) {
       y += row
-      x = 0.03
+      x = margin
       row = 0
     }
     const shift: Point = [x + margin - left, y + margin - bottom]

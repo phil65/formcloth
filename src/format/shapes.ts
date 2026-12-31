@@ -1,3 +1,5 @@
+import { defined } from '../defined.js'
+
 export interface BodyMeasures {
   height: number
   chest: number
@@ -31,7 +33,7 @@ export const standardBody: BodyMeasures = {
   upperArm: 0.3,
 }
 export function measures(input: Partial<BodyMeasures> = {}): Required<BodyMeasures> {
-  const b = { ...standardBody, ...input }
+  const b = { ...standardBody, ...defined(input) }
   const waistHeight = b.waistHeight ?? b.height * 0.608
   const result = {
     ...b,
@@ -134,6 +136,7 @@ export function checkGarment(value: unknown): Check {
     const g = value as Garment
     if (!g.top && !g.bottom && !g.waistband) errors.push('Nothing to draft. Add top: Tee or bottom: Skirt2')
     for (const [k, v] of Object.entries(g)) {
+      if (v === undefined) continue
       if (!Object.hasOwn(shapes, k)) {
         errors.push(`Unknown field "${k}". Remove it or use ${Object.keys(shapes).join(', ')}`)
         continue

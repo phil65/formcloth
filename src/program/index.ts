@@ -207,6 +207,18 @@ export async function runProgram(
     const pieces = Object.values(pattern.panels)
     for (const p of pieces) {
       if (!p.edges.length || p.edges.length > 512) throw new CodeError('Use 1 to 512 edges per panel', line)
+      if ([...p.translation, ...p.pivot].some((v) => Math.abs(v) > 100))
+        throw new CodeError('Keep translation and pivot coordinates within 100 m', line)
+      if (p.seamAllowance > 1) throw new CodeError('Use a seamAllowance of at most 1 m', line)
+      const w = p.wrap
+      if (w) {
+        const dimensions = [...w.widths, ...w.radii, w.length, w.arcRadius, w.leg, w.rise, w.shoulder]
+        if (dimensions.some((v) => v !== undefined && Math.abs(v) > 100))
+          throw new CodeError('Keep wrap dimensions and offsets within 100 m', line)
+        // Placement scales one radius by aspect and the other by its reciprocal.
+        if (w.aspect !== undefined && (w.aspect < 0.01 || w.aspect > 100))
+          throw new CodeError('Use a wrap aspect between 0.01 and 100', line)
+      }
       for (const e of p.edges) {
         const points =
           e instanceof ArcEdge
