@@ -137,11 +137,13 @@ export function SkirtLevels(body: Body = {}, g: Garment = {}) {
   const n = g.levels ?? 3,
     h = (g.length ?? 0.7) / n
   const c = new Component()
+  // Spread the fullness budget across tiers so the last seams still gather.
+  const growth = Math.min((g.gather ?? 1.22) * 1.08, Math.min(8, 8 / waist) ** (1 / n))
   let previous: Component | undefined,
     width = waist
   for (let i = 0; i < n; i++) {
-    const top = width * (g.gather ?? 1.22)
-    width = top * 1.08
+    const top = width * Math.max(1, growth / 1.08)
+    width *= growth
     const tier = trapeze(g, 'tier-' + (i + 1), start - h * i, h, top, width, 2, i % 2 === 1)
     c.subs.push(tier)
     if (previous) join(c, previous, tier)
@@ -154,7 +156,8 @@ export function SkirtLevels(body: Body = {}, g: Garment = {}) {
 
 export function Pants(body: Body = {}, g: Garment = {}) {
   const { b, start, waist } = dimensions(body, g)
-  const h = g.length ?? start - 0.108,
+  if (start <= 0) throw new Error('Pants must start above the floor. Reduce topLength or bandWidth')
+  const h = g.length ?? start - Math.min(0.108, start * 0.14),
     rise = Math.min(h * 0.78, b.rise + 0.025)
   const a = waist / 8,
     d = (b.thigh + (g.ease ?? 0.07)) / 4,

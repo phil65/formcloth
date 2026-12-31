@@ -1,4 +1,4 @@
-import { cross, distance, EdgeSequence, sub, type Edge, type Point, rad } from './edge.js'
+import { signedArea, distance, EdgeSequence, sub, type Edge, type Point, rad } from './edge.js'
 
 export type Vec3 = [number, number, number]
 export type Quaternion = [number, number, number, number]
@@ -12,7 +12,13 @@ export function product([a, b, c, d]: Quaternion, [x, y, z, w]: Quaternion): Qua
   ]
 }
 export function quaternion(r: Rotation): Quaternion {
-  if (r.length === 4) return r
+  if (r.length === 4) {
+    const scale = Math.max(...r.map(Math.abs))
+    if (!(scale > 0 && Number.isFinite(scale))) throw new Error('Use a finite nonzero quaternion')
+    const scaled = r.map((v) => v / scale)
+    const norm = Math.hypot(...scaled)
+    return scaled.map((v) => v / norm) as Quaternion
+  }
   const [x, y, z] = r.map((v) => (v * rad) / 2) as Vec3
   return product(product([Math.sin(x), 0, 0, Math.cos(x)], [0, Math.sin(y), 0, Math.cos(y)]), [
     0,
@@ -49,21 +55,6 @@ export interface PanelOptions {
   color?: string
   wrap?: Wrap
 }
-export function signedArea(p: Point[]) {
-  return p.reduce((n, a, i) => n + cross(a, p[(i + 1) % p.length]!), 0) / 2
-}
-function intersects(a: Point, b: Point, c: Point, d: Point) {
-  const dir = (p: Point, q: Point, r: Point) => Math.sign(cross(sub(q, p), sub(r, p)))
-  const on = (p: Point, q: Point, r: Point) =>
-    dir(p, q, r) === 0 && (p[0] - r[0]) * (q[0] - r[0]) <= 0 && (p[1] - r[1]) * (q[1] - r[1]) <= 0
-  return (
-    on(a, b, c) ||
-    on(a, b, d) ||
-    on(c, d, a) ||
-    on(c, d, b) ||
-    (dir(a, b, c) * dir(a, b, d) < 0 && dir(c, d, a) * dir(c, d, b) < 0)
-  )
-}
 export class Panel {
   pivot: Point = [0, 0]
   translation: Vec3 = [0, 0, 0]
@@ -81,6 +72,9 @@ export class Panel {
   ) {
     this.outline = edges instanceof EdgeSequence ? edges : new EdgeSequence(edges)
     Object.assign(this, options)
+  }
+  get displayColor() {
+    return /^#[\da-f]{6}$/i.test(this.color) ? this.color : '#247e86'
   }
   get edges() {
     return this.outline.edges
@@ -105,24 +99,7 @@ export class Panel {
     return this.edges.length > 0 && this.edges.every((e, i) => distance(e.start, this.edges.at(i - 1)!.end) < 1e-7)
   }
   isSelfIntersecting() {
-    const points = this.edges.flatMap((e) => (e.kind === 'line' ? [e.start] : e.linearize(0.004).slice(0, -1)))
-    const n = points.length
-    const segments = points
-      .map((a, i) => {
-        const b = points[(i + 1) % n]!
-        return { i, a, b, min: Math.min(a[0], b[0]), max: Math.max(a[0], b[0]) }
-      })
-      .sort((a, b) => a.min - b.min)
-    for (const [k, s] of segments.entries()) {
-      for (let j = k + 1; j < n; j++) {
-        const t = segments[j]!
-        if (t.min > s.max) break
-        const between = Math.abs(s.i - t.i)
-        if (between === 1 || between === n - 1) continue
-        if (intersects(s.a, s.b, t.a, t.b)) return true
-      }
-    }
-    return false
+    return this.outline.isSelfIntersecting()
   }
   position(point: Point): Vec3 {
     let [x, y] = sub(point, this.pivot),

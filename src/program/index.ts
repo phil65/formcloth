@@ -2,7 +2,7 @@ import { Host, Runtime } from 'psychoscript'
 import { chance, measures, type BodyMeasures } from '../format/shapes.js'
 import { fromJson } from '../export/json.js'
 import { checkPattern } from '../check/index.js'
-import type { Pattern } from '../pattern/index.js'
+import { ArcEdge, CubicBezierEdge, QuadBezierEdge, distance, type Pattern } from '../pattern/index.js'
 
 export class CodeError extends Error {
   constructor(
@@ -34,6 +34,9 @@ export interface Dice {
 }
 const prelude = `
  Math['random']=()=>{throw new Error('Use dice.between(name, 0, 1)')};
+ for (const method of ['match','search','matchAll']) {
+   String.prototype[method]=()=>{throw new Error('Use plain string operations such as indexOf, includes or slice')};
+ }
  const __dice={
  chance:(name,share=.5)=>__roll(name)<share,
  between:(name,a,b)=>a+(b-a)*__roll(name),
@@ -55,20 +58,47 @@ const allowed = new Set(
     ' ',
   ),
 )
-function inspect(ast: unknown) {
-  const stack = [ast]
+function inspect(ast: unknown, globals: readonly string[]) {
+  const forbidden = new Set(globals.filter((name) => !allowed.has(name)))
+  const stack = [{ value: ast, inFunction: false }]
   while (stack.length) {
-    const value = stack.pop()
+    const { value, inFunction } = stack.pop()!
     if (!value || typeof value !== 'object') continue
-    const n = value as { type?: string; regex?: unknown; loc?: { start: { line: number } } }
+    const n = value as {
+      type?: string
+      name?: string
+      regex?: unknown
+      computed?: boolean
+      loc?: { start: { line: number } }
+    }
+    const line = n.loc?.start.line ?? 1
     if (n.type?.startsWith('Import') || n.regex)
       throw new CodeError(
         'Omit imports and regular expressions. Use local functions and string operations',
-        n.loc?.start.line ?? 1,
+        line,
         'read',
       )
-    for (const field of Object.values(n)) if (typeof field === 'object') stack.push(field)
+    if (n.type === 'ReturnStatement' && !inFunction)
+      throw new CodeError('Move the top-level return inside garment()', line, 'read')
+    if (n.type === 'Identifier' && n.name && forbidden.has(n.name))
+      throw new CodeError(
+        `${n.name} is unavailable. Use the supplied body, dice, set and pattern helpers`,
+        line,
+        'read',
+      )
+    const nested =
+      inFunction ||
+      n.type === 'FunctionDeclaration' ||
+      n.type === 'FunctionExpression' ||
+      n.type === 'ArrowFunctionExpression'
+    for (const [key, field] of Object.entries(n).reverse()) {
+      if (!n.computed && (key === 'property' || key === 'key')) continue
+      if (field && typeof field === 'object' && key !== 'loc') stack.push({ value: field, inFunction: nested })
+    }
   }
+  // Also reject globals the compiler introduces without an identifier node.
+  for (const name of forbidden)
+    throw new CodeError(`${name} is unavailable. Use the supplied pattern helpers`, 1, 'read')
 }
 function read(source: string, timeout: number) {
   const deadline = performance.now() + timeout
@@ -79,16 +109,7 @@ function read(source: string, timeout: number) {
   for (;;) {
     const program = runtime.compile(source)
     if (program.ok) {
-      inspect(program.value.ast)
-      for (const name of program.value.globals)
-        if (!allowed.has(name)) {
-          const line = source.slice(0, source.indexOf(name)).split('\n').length
-          throw new CodeError(
-            `${name} is unavailable. Use the supplied body, dice, set and pattern helpers`,
-            line,
-            'read',
-          )
-        }
+      inspect(program.value.ast, program.value.globals)
       if (!main) throw new CodeError('Write export default function garment(body, dice, set)', 1, 'read')
       return { source, main, fields: [...exported].join(',') }
     }
@@ -176,16 +197,48 @@ export async function runProgram(
     for (const value of [meta, options])
       if (!value || typeof value !== 'object' || Array.isArray(value))
         throw new CodeError('Export meta and options as objects', line)
+    if (draft.panels.length > 128) throw new CodeError('Return at most 128 panels', line)
+    for (const p of draft.panels)
+      if (!p || typeof p.name !== 'string' || !p.name) throw new CodeError('Give every panel a name', line)
     const panels = Object.fromEntries(draft.panels.map((p) => [p.name, p]))
     if (Object.keys(panels).length !== draft.panels.length) throw new CodeError('Give every panel a unique name', line)
     const pattern = fromJson({ panels, stitches: draft.stitches, meta, body: input })
+    // Bound the entire draft before integrating even the first Bezier.
+    const pieces = Object.values(pattern.panels)
+    for (const p of pieces) {
+      if (!p.edges.length || p.edges.length > 512) throw new CodeError('Use 1 to 512 edges per panel', line)
+      for (const e of p.edges) {
+        const points =
+          e instanceof ArcEdge
+            ? [e.center, e.start, e.end]
+            : e instanceof CubicBezierEdge
+              ? [e.a, e.c, e.d, e.b]
+              : e instanceof QuadBezierEdge
+                ? [e.a, e.c, e.b]
+                : [e.start, e.end]
+        if (
+          points.some(([x, y]) => !(Math.abs(x) <= 100 && Math.abs(y) <= 100)) ||
+          (e instanceof ArcEdge && e.radius > 100)
+        )
+          throw new CodeError('Keep coordinates, control points and radii within 100 m', line)
+        if (
+          !(e instanceof ArcEdge) &&
+          points.reduce((sum, pt, i) => (i ? sum + distance(points[i - 1]!, pt) : sum), 0) > 60
+        )
+          throw new CodeError('Keep each control polygon within 60 m', line)
+      }
+    }
     let perimeter = 0
-    for (const p of Object.values(pattern.panels)) {
-      perimeter += p.outline.length()
-      if (!(perimeter <= 100 && p.outline.length() <= 20))
+    for (const p of pieces) {
+      let length = 0
+      for (const e of p.edges) {
+        const l = e.length()
+        if (!(l < 12)) throw new CodeError('Keep each edge below 12 m', line)
+        length += l
+      }
+      perimeter += length
+      if (perimeter > 100 || length > 20)
         throw new CodeError('Keep panel perimeters below 20 m each and 100 m in total', line)
-      if (!p.name || !p.edges.length || p.edges.length > 512 || !p.edges.every((e) => e.length() < 12))
-        throw new CodeError('Use named pieces with up to 512 edges below 12 m each', line)
     }
     const check = checkPattern(pattern)
     if (!check.ok) throw new CodeError(check.errors.join('\n'), line)

@@ -81,11 +81,7 @@ function constraints({ index, flat }: ClothMesh, stretch: number, bend: number) 
   return links
 }
 
-export function drape(
-  pattern: Pattern,
-  body: BodyMesh = mannequin(pattern.body),
-  options: DrapeOptions = {},
-): DrapedMesh {
+export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions = {}): DrapedMesh {
   const start = performance.now()
   const {
     frames = 42,
@@ -107,7 +103,7 @@ export function drape(
     )
   const mesh = triangulate(pattern, options.step)
   const { positions, index, flat } = mesh
-  const contact = collider(body, clearance)
+  const contact = collider(body ?? mannequin(pattern.body), clearance)
   const p = Float64Array.from(positions),
     prev = p.slice()
   const inverse = new Float64Array(p.length).fill(1)
@@ -130,13 +126,16 @@ export function drape(
       if (
         (top < pattern.body.shoulderHeight + 0.035 && p[k + 1]! >= top - 0.003) ||
         (Math.abs(p[k + 1]! - pattern.body.shoulderHeight - 0.014) < 0.015 &&
-          Math.abs(p[k]!) > 0.075 &&
+          Math.abs(p[k]!) > pattern.body.shoulders * 0.18 &&
           Math.abs(p[k + 2]!) < 0.04)
       ) {
         inverse[k] = 0
-        if (p[k + 1]! > pattern.body.shoulderHeight - 0.01 && Math.abs(p[k + 2]!) < 0.04) p[k + 2] = 0
+        if (!body && p[k + 1]! > pattern.body.shoulderHeight - 0.01 && Math.abs(p[k + 2]!) < 0.04) p[k + 2] = 0
       }
     }
+    // Separated seam partners cannot both stay pinned at their original depths.
+    if (body)
+      for (const { a, b, rest } of seams) if (!inverse[a] && !inverse[b] && rest > 1e-6) inverse[Math.max(a, b)] = 1
   }
   function solve(c: Constraint, factor = 1) {
     const { a, b, alpha } = c,

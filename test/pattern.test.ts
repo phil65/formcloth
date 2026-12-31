@@ -99,3 +99,57 @@ test('ratio and floor diagnostics', () => {
   expect(checkPattern(c.assembly()).warnings[0]).toContain('Shorten')
   expect(checkPattern(c.assembly()).warnings).toHaveLength(1)
 })
+
+test('Bezier length scales accurately without exhausting the integration depth', () => {
+  const curve = cubic([0, 0], [1, 2], [3, 1], [4, 0])
+  const huge = curve.scale(1e150)
+  let calls = 0
+  const derivative = huge.derivative.bind(huge)
+  huge.derivative = (t) => {
+    calls++
+    return derivative(t)
+  }
+  expect(huge.length() / 1e150).toBeCloseTo(curve.length(), 8)
+  expect(calls).toBeLessThan(2000)
+})
+
+test('placement normalizes scaled quaternions and reports invalid rotations and radii', () => {
+  const p = new Panel('p', square(), { rotation: [0, 0, 2, 2] })
+  expect(p.position([1, 0])[1]).toBeCloseTo(1)
+  p.rotation = [0, 0, 0, 0]
+  expect(checkPattern(new Component([p]).assembly()).errors.join()).toContain('quaternion')
+  for (const radius of [-1, 0]) {
+    const bad = new Panel('arc', [arc([0, 0], radius, 0, 360)])
+    expect(checkPattern(new Component([bad]).assembly()).errors.join()).toContain('radius')
+  }
+  expect(() => arc([0, 0], 1, 0, 90).offset(1)).toThrow('radius')
+  expect(() => arc([0, 0], 1, 0, -90).offset(-2)).toThrow('radius')
+})
+
+test('path queries clamp at endpoints and degenerate cuts and interfaces cannot corrupt placement', () => {
+  const zero = line([0, 0], [0, 0])
+  const seq = new EdgeSequence([zero, line([0, 0], [1, 0])])
+  expect(seq.pointAt(-0.2)).toEqual([0, 0])
+  expect(seq.pointAt(1.2)).toEqual([1, 0])
+  expect(seq.tangentAt(0)).toEqual([1, 0])
+  expect(new EdgeSequence([zero]).pointAt(0.5)).toEqual([0, 0])
+  expect(() => cutIntoEdge(zero, 0, 1, seq)).toThrow('distinct')
+  const c = new Component([new Panel('p', seq)])
+  for (const face of [iface('p', 0), iface('p', [])])
+    expect(() => c.placeByInterface(face, iface('p', 1))).toThrow('positive')
+  expect(() => c.placeByInterface(iface('constructor', 0), iface('p', 1))).toThrow('component')
+  expect(c.panels[0]!.translation).toEqual([0, 0, 0])
+})
+
+test('a zero-length stitch side produces a degenerate edge error without a ratio warning', () => {
+  const p = new Panel('p', square())
+  p.edges.push(line([0, 0], [0, 0]))
+  for (const [a, b] of [
+    [0, 4],
+    [4, 0],
+  ] as const) {
+    const check = checkPattern(new Component([p]).sew(iface(p, a), iface(p, b)).assembly())
+    expect(check.errors.join()).toContain('degenerate')
+    expect(check.warnings).toEqual([])
+  }
+})

@@ -80,12 +80,15 @@ function bodice(body: Body, g: Garment, fitted: boolean, bare = false) {
   const depth = b.armscyeDepth
   const y = b.shoulderHeight - (bare ? depth : 0)
   const h = y - height + (g.topLength === undefined && !g.bottom && !g.waistband && !fitted ? 0.145 : 0)
-  if (h <= (bare ? 0 : depth) + 0.01) throw new Error('Bodice ends above the armhole. Increase topLength or omit it')
+  const drop = Math.min(0.028, depth * 0.14)
+  const neckDepth = Math.min(0.09, depth * 0.43, h * 0.35)
   const d = (fitted || g.bottom || g.waistband ? waist : chest) / 4
   const dart = fitted ? Math.min(0.032, d * 0.2) : 0
   const edge = d + dart / 2
   const halves = [0, 1].map((i) => {
-    const opening = bare ? [line([-a, 0], [a, 0])] : neckline(i ? 'circle' : g.neckline, w, i ? 0.032 : 0.09)
+    const opening = bare
+      ? [line([-a, 0], [a, 0])]
+      : neckline(i ? 'circle' : g.neckline, w, i ? neckDepth * (0.032 / 0.09) : neckDepth)
     if (!bare && !i && g.collar === 'shirt-collar' && opening.length % 2) {
       const middle = Math.floor(opening.length / 2)
       opening.splice(middle, 1, ...opening[middle]!.split(0.5))
@@ -95,7 +98,7 @@ function bodice(body: Body, g: Garment, fitted: boolean, bare = false) {
       left: Point = [-a, right[1]]
     const hem = line([edge, -h], [-edge, -h])
     const edges: Edge[] = [...opening]
-    if (!bare) edges.push(line([w, 0], [s, -0.028]), quad([s, -0.028], [s * 0.88, -depth * 0.85], right))
+    if (!bare) edges.push(line([w, 0], [s, -drop]), quad([s, -drop], [s * 0.88, -depth * 0.85], right))
     const side = edges.length
     edges.push(line(right, hem.start))
     const k = edges.length
@@ -103,7 +106,7 @@ function bodice(body: Body, g: Garment, fitted: boolean, bare = false) {
     else edges.push(hem)
     const other = edges.length
     edges.push(line(hem.end, left))
-    if (!bare) edges.push(quad(left, [-s * 0.88, -depth * 0.85], [-s, -0.028]), line([-s, -0.028], [-w, 0]))
+    if (!bare) edges.push(quad(left, [-s * 0.88, -depth * 0.85], [-s, -drop]), line([-s, -drop], [-w, 0]))
     const p = piece(i ? 'back' : 'front', edges, g, y, {
       ...cylinder(2 * a, 2 * edge, h, 2, i),
       shoulder: bare ? 0 : depth,

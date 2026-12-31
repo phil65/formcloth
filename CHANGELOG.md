@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Blocked implicit regex compilation and top-level returns in garment programs. Global errors now use parser
+  locations. Panel and coordinate limits run before curve integration, which now uses relative tolerance.
+- Validated JSON edge controls, wraps, stitch data and transforms. Normalized rotations and guarded invalid
+  arcs, degenerate cuts, path queries, interface placement and zero-length stitch diagnostics.
+- Set a 0.04 m minimum for positive sleeve lengths, scaled bodices and mannequin sections, kept short tops
+  below the armhole and rejected trouser starts below the floor.
+- Limited tiered skirt fullness and narrowed triangle searches during mesh generation. Corrected open-face
+  contacts, shoulder pinning on small and external bodies and the mesh colour fallback.
+- Removed overlapping cut loops around darts, omitted duplicate cuts at zero allowance and rounded SVG notch centres.
+
 ## 0.1.0
 
 - Added parametric curves, darts, panels, interfaces, component assembly and measurement-based garment drafts.

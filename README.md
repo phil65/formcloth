@@ -55,7 +55,7 @@ a dress, and a top with Pants makes a jumpsuit.
 | bottom | SkirtCircle, AsymmSkirtCircle, Skirt2, SkirtManyPanels, PencilSkirt, GodetSkirt, SkirtLevels, Pants |
 | neckline | circle, v, square, trapezoid, curvy, boat |
 | collar | stand, turtleneck, shirt-collar |
-| sleeve | Length, 0 for sleeveless. Tee defaults to 0.205 |
+| sleeve | 0 for sleeveless or 0.04 to 1 m. Tee defaults to 0.205 |
 | topLength, length, bandWidth | Shoulder to hem, lower piece length, waistband height |
 | ease, seamAllowance | Added circumference, cut margin (default 0.01) |
 | flare | Fraction of a full circle for circle skirts |
@@ -69,6 +69,11 @@ All lengths are in metres. A formfolk `figure.measures` can go straight into `bu
 `measures(partial)` fills in height, chest, underbust, waist, hip, neck, shoulders, arm, inseam, thigh and upperArm
 from `standardBody` and derives waistHeight, shoulderHeight, armscyeDepth, hipDepth and rise unless supplied.
 For a different stature, supply the matching girths and limb lengths too.
+
+A specified `topLength` is extended if necessary to leave 0.02 m below the armhole. The waistband and lower
+pieces follow the adjusted hem. Pants must start above the floor, so reduce `topLength` or `bandWidth` if needed.
+SkirtLevels distributes excess fullness across the tiers to limit the hem to eight times the eased waist or 8 m,
+whichever is smaller.
 
 ## Drafting and assembly
 
@@ -106,7 +111,8 @@ const pattern = pair.assembly()
 length ratios differing by over 8%, and pieces below the floor in their starting placement.
 SVG sheets use millimetre dimensions at full scale, solid seams, dashed cut lines, grain arrows and matching
 stitch numbers. Check the 10 cm bar after printing at 100%. DXF is ASCII R12 with coordinates in millimetres
-and CUT, SEAM, GRAIN, NOTCH and TEXT layers. JSON preserves the analytic edges and placement.
+and CUT, SEAM, GRAIN, NOTCH and TEXT layers. Zero seam allowance omits the separate cut line in both formats.
+JSON preserves the analytic edges and placement.
 
 ## Drape and render
 
@@ -151,13 +157,16 @@ See [cape](examples/programs/cape.garment.ts), [wrap skirt](examples/programs/wr
 a synchronous `export default function garment(body, dice, set)`. Each run receives fresh inputs. Read settings from
 `set` and choose defaults in the function. Injected helpers `line`, `quad`, `cubic`, `arc`, `panel`, `iface`,
 `stitch` and `pattern` construct plain data. Return `pattern(panels, stitches)`. The host restores classes and
-checks the pattern. No imports, clock, ambient randomness or regex literals. Use `dice.pick(name, items)`,
-`dice.between(name, low, high)`, `dice.whole(name, low, high)` or `dice.chance(name, share)`. Each name has a
-stable draw from `chance(seed, name)`.
+checks the pattern. Keep return statements inside functions. Imports, clocks, ambient randomness, regex literals and
+`match`, `matchAll` and `search` are unavailable. Use `indexOf`, `includes` or `slice` for text. For random choices,
+use `dice.pick(name, items)`, `dice.between(name, low, high)`, `dice.whole(name, low, high)` or
+`dice.chance(name, share)`. Each name has a stable draw from `chance(seed, name)`.
 
 The defaults above limit VM execution in milliseconds and serialized output and logs in bytes. Source is limited
-to the smaller of maxBytes and 150,000 bytes. Keep each panel within 512 edges and 20 m perimeter, each edge under
-12 m and total perimeter within 100 m. `CodeError` gives a one-based line and kind (read, run or endless).
+to the smaller of maxBytes and 150,000 bytes. Return up to 128 panels with at most 512 edges and 20 m perimeter
+each. Keep edges under 12 m and total perimeter within 100 m. Coordinates, control points and radii must be
+within 100 m of zero, with each control polygon at most 60 m long.
+`CodeError` gives a one-based line and kind (read, run or endless).
 Errors without a VM location fall back to the function declaration. VM timeouts do not bound host geometry work
 or provide a process memory limit.
 

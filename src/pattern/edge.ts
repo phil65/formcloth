@@ -66,7 +66,7 @@ export abstract class Edge extends Shape {
         v = speed((b + c) / 2)
       const fine = ((l + 4 * u + 2 * m + 4 * v + r) * (b - a)) / 12
       const error = fine - ((l + 4 * m + r) * (b - a)) / 6
-      return depth === 0 || Math.abs(error) < 1e-10
+      return depth === 0 || Math.abs(error) < 1e-10 * Math.max(1, fine)
         ? fine + error / 15
         : integrate(a, c, l, u, m, depth - 1) + integrate(c, b, m, v, r, depth - 1)
     }
@@ -223,7 +223,9 @@ export class ArcEdge extends Edge {
     return arc(this.center, this.radius, this.angle + this.sweep, -this.sweep)
   }
   offset(amount: number) {
-    return arc(this.center, this.radius - Math.sign(this.sweep) * amount, this.angle, this.sweep)
+    const radius = this.radius - Math.sign(this.sweep) * amount
+    if (!(radius > 0 && Number.isFinite(radius))) throw new Error('Reduce the offset to keep the arc radius positive')
+    return arc(this.center, radius, this.angle, this.sweep)
   }
 }
 export const line = (a: Point, b: Point) => new LineEdge(a, b)
@@ -259,10 +261,13 @@ export class EdgeSequence extends Shape {
     return this.edges.reduce((n, e) => n + e.length(), 0)
   }
   locate(t: number) {
-    let remaining = t * this.length()
+    if (Number.isNaN(t)) throw new Error('Use a numeric path fraction')
+    let remaining = Math.max(0, Math.min(1, t)) * this.length()
     for (const [i, e] of this.edges.entries()) {
       const l = e.length()
-      if (l >= remaining || i === this.edges.length - 1) return { i, e, u: e.parameter(Math.min(1, remaining / l)) }
+      if (l > 0 && (l >= remaining || i === this.edges.length - 1))
+        return { i, e, u: e.parameter(Math.min(1, remaining / l)) }
+      if (l === 0 && i === this.edges.length - 1) return { i, e, u: 0 }
       remaining -= l
     }
     throw new Error('Add edges to the sequence')
@@ -311,6 +316,10 @@ export class EdgeSequence extends Shape {
     ]
     return polyOffset(points, amount, distance(this.start, this.end) < 1e-7)
   }
+  isSelfIntersecting() {
+    const points = this.edges.flatMap((e) => (e.kind === 'line' ? [e.start] : e.linearize(0.004).slice(0, -1)))
+    return !!crossing(points)
+  }
   edgeAt(index: number) {
     const edge = this.edges[index]
     if (!edge) throw new Error('Use an existing zero-based edge index')
@@ -325,6 +334,61 @@ export class EdgeSequence extends Shape {
     return new EdgeSequence(this.edges.toSpliced(index, 1, ...replacement.edges))
   }
 }
+export function signedArea(p: Point[]) {
+  return p.reduce((n, a, i) => n + cross(a, p[(i + 1) % p.length]!), 0) / 2
+}
+function intersection(a: Point, b: Point, c: Point, d: Point) {
+  const u = sub(b, a),
+    v = sub(d, c),
+    w = sub(c, a)
+  const det = cross(u, v)
+  if (det === 0) {
+    if (cross(w, u) !== 0 || cross(w, v) !== 0) return
+    const on = (p: Point, q: Point, r: Point) =>
+      (p[0] - r[0]) * (q[0] - r[0]) <= 0 && (p[1] - r[1]) * (q[1] - r[1]) <= 0
+    if (on(a, b, c)) return c
+    if (on(a, b, d)) return d
+    if (on(c, d, a)) return a
+    if (on(c, d, b)) return b
+    return
+  }
+  const t = cross(w, v) / det,
+    r = cross(w, u) / det
+  if (t >= 0 && t <= 1 && r >= 0 && r <= 1) return mix(a, b, t)
+}
+function crossing(points: Point[]) {
+  const n = points.length
+  const segments = points
+    .map((a, i) => {
+      const b = points[(i + 1) % n]!
+      return { i, a, b, min: Math.min(a[0], b[0]), max: Math.max(a[0], b[0]) }
+    })
+    .sort((a, b) => a.min - b.min)
+  for (const [k, s] of segments.entries()) {
+    for (let j = k + 1; j < n; j++) {
+      const t = segments[j]!
+      if (t.min > s.max) break
+      const between = Math.abs(s.i - t.i)
+      if (between === 1 || between === n - 1) continue
+      const point = intersection(s.a, s.b, t.a, t.b)
+      if (point) return { i: Math.min(s.i, t.i), j: Math.max(s.i, t.i), point }
+    }
+  }
+}
+
+// A miter can fold back across a narrow dart. Split at the crossing and
+// retain the larger loop, including when the fold straddles the first edge.
+function trimLoops(points: Point[]) {
+  for (;;) {
+    points = points.filter((p, i) => distance(p, points.at(i - 1)!) > 1e-10)
+    const hit = crossing(points)
+    if (!hit) return points
+    const { i, j, point } = hit
+    const inner = [point, ...points.slice(i + 1, j + 1)]
+    const outer = [...points.slice(0, i + 1), point, ...points.slice(j + 1)]
+    points = Math.abs(signedArea(inner)) > Math.abs(signedArea(outer)) ? inner : outer
+  }
+}
 function polyOffset(points: Point[], amount: number, closed: boolean) {
   if (closed) points.pop()
   const dirs = points.map((p, i) => normal(unit(sub(points[(i + 1) % points.length]!, p))))
@@ -334,14 +398,17 @@ function polyOffset(points: Point[], amount: number, closed: boolean) {
     if (!closed && (i === 0 || i === points.length - 1)) return add(p, mul(i ? a : b, amount))
     return add(p, mul(add(a, b), amount / Math.max(0.125, 1 + a[0] * b[0] + a[1] * b[1])))
   })
-  if (closed) shifted.push(shifted[0]!)
-  return new EdgeSequence(shifted.slice(1).map((p, i) => line(shifted[i]!, p)))
+  const path = closed ? trimLoops(shifted) : shifted
+  if (closed && path.length) path.push(path[0]!)
+  return new EdgeSequence(path.slice(1).map((p, i) => line(path[i]!, p)))
 }
 /** Replace the interval [from,to] in arc-length fractions with a path fitted to its chord. */
 export function cutIntoEdge(edge: Edge, from: number, to: number, cut: EdgeSequence) {
   if (!(from >= 0 && to <= 1 && from < to)) throw new Error('Use 0 <= from < to <= 1')
   const a = edge.split(edge.parameter(from))[0],
     b = edge.split(edge.parameter(to))[1]
+  if (!cut.edges.length || !(distance(b.start, a.end) > 1e-12))
+    throw new Error('Use an open cut between distinct points')
   const vector = sub(b.start, a.end),
     base = sub(cut.end, cut.start)
   if (!Math.hypot(...base)) throw new Error('Use an open cut')

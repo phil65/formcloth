@@ -1,4 +1,5 @@
 import { test, expect } from 'bun:test'
+import { collider } from '../src/drape/collision.js'
 import { parse } from 'yaml'
 import {
   buildGarment,
@@ -104,3 +105,67 @@ for (const [name, yaml] of Object.entries(presets))
     expect(obj.geometry.getAttribute('position').count).toBe(stats.vertices)
     expect(obj.material.vertexColors).toBeTrue()
   })
+
+test('open triangle contact stops at its boundary outside the clearance margin', () => {
+  const contact = collider(
+    { positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), index: new Uint32Array([0, 1, 2]) },
+    0.01,
+  )
+  const outside = new Float64Array([-0.02, 0.5, -0.01])
+  expect(contact(outside, 0)).toBeFalse()
+  expect(outside[2]).toBe(-0.01)
+  expect(contact(new Float64Array([-0.002, 0.5, -0.003]), 0)).toBeTrue()
+  expect(contact(new Float64Array([0.02, 0.5, -0.02]), 0)).toBeTrue()
+})
+
+test('automatic shoulder support follows shoulder width and preserves depth on external bodies', () => {
+  const panel = new Panel('small', [
+    line([0.05, 0.014], [0.12, 0.014]),
+    line([0.12, 0.014], [0.05, 0.08]),
+    line([0.05, 0.08], [0.05, 0.014]),
+  ])
+  const pattern = new Component([panel]).assembly({ shoulders: 0.2 })
+  panel.translation = [0, pattern.body.shoulderHeight, 0.025]
+  const before = triangulate(pattern, 0.1)
+  const after = drape(pattern, empty, { frames: 4, step: 0.1 })
+  expect(after.positions.slice(0, 6)).toEqual(before.positions.slice(0, 6))
+  expect(after.positions[7]!).toBeLessThan(before.positions[7]!)
+})
+
+test('mesh colors fall back to the same teal as SVG for malformed hex', () => {
+  const p = buildGarment({ waistband: 'StraightWB' })
+  p.panels['band-1']!.color = '#ff0000bad'
+  expect([...triangulate(p).colors.slice(0, 3)]).toEqual([0x24, 0x7e, 0x86])
+})
+
+test('small mannequin sections rise in order through hips, chest, shoulders and ankles', () => {
+  for (const height of [0.25, 0.6]) {
+    const body = Object.fromEntries(
+      Object.entries(standardBody).map(([k, v]) => [k, (v * height) / standardBody.height]),
+    )
+    const { positions } = mannequin(body)
+    expect(positions.every(Number.isFinite)).toBeTrue()
+    let start = 0
+    for (const [count, n] of [
+      [11, 32],
+      [6, 24],
+      [9, 20],
+      [10, 16],
+      [9, 20],
+      [10, 16],
+    ] as const) {
+      for (let j = 1; j < count; j++) {
+        const i = 3 * (start + j * n) + 1
+        expect(positions[i]!).toBeGreaterThan(positions[i - n * 3]!)
+      }
+      start += count * n
+    }
+    expect(3 * start).toBe(positions.length)
+  }
+})
+
+test('automatic supports let separated shoulder seams close on a supplied mesh', () => {
+  const pattern = buildGarment({ top: 'Tee' })
+  const result = drape(pattern, mannequin(pattern.body))
+  expect(result.stats.maxStitchGap).toBeLessThan(0.001)
+})

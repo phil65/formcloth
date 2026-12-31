@@ -112,7 +112,7 @@ export function triangulate(pattern: Pattern, step = 0.035): ClothMesh {
     if (pts.length < 3 || pts.length > 4096)
       throw new Error('Use a step giving between 3 and 4096 boundary vertices per piece')
     for (const i of fill(pts, step)) index.push(start + i)
-    const rgb = parseInt(p.color.slice(1), 16)
+    const rgb = parseInt(p.displayColor.slice(1), 16)
     for (const pt of pts) {
       positions.push(...p.position(pt))
       flat.push(pt)
@@ -141,6 +141,14 @@ export function triangulate(pattern: Pattern, step = 0.035): ClothMesh {
 
 type Tri = [number, number, number]
 function fill(pts: Point[], step: number) {
+  const boundary = pts.slice()
+  const xs = pts.map((p) => p[0]),
+    ys = pts.map((p) => p[1])
+  const left = Math.min(...xs),
+    right = Math.max(...xs),
+    top = Math.max(...ys),
+    bottom = Math.min(...ys)
+  if (((right - left) * (top - bottom)) / step ** 2 > 40000) throw new Error('Mesh is too dense. Increase step')
   const ring = pts.map((_, i) => i)
   if (signedArea(pts) < 0) ring.reverse()
   const tris: Tri[] = []
@@ -160,24 +168,26 @@ function fill(pts: Point[], step: number) {
     if (k < 0) throw new Error('Cannot triangulate outline. Remove crossings, repeated points or zero-area edges')
     ring.splice(k, 1)
   }
-  const boundary = pts.slice()
-  const xs = pts.map((p) => p[0]),
-    ys = pts.map((p) => p[1])
-  const left = Math.min(...xs),
-    right = Math.max(...xs),
-    top = Math.max(...ys),
-    bottom = Math.min(...ys)
-  if (((right - left) * (top - bottom)) / step ** 2 > 40000) throw new Error('Mesh is too dense. Increase step')
   let row = 0
   for (let y = bottom + step * 0.8; y < top; y += step * 0.866) {
+    // Only triangles crossing this scanline can contain its samples.
+    const active: number[] = []
+    for (const [k, [a, b, c]] of tris.entries()) {
+      const ya = pts[a]![1],
+        yb = pts[b]![1],
+        yc = pts[c]![1]
+      if (Math.min(ya, yb, yc) < y && Math.max(ya, yb, yc) > y) active.push(k)
+    }
+    const nearby = boundary.filter((v) => Math.abs(v[1] - y) < step * 0.68)
     for (let x = left + step * (0.75 + 0.5 * (row % 2)); x < right; x += step) {
       const p: Point = [x, y]
-      if (boundary.some((v) => distance(v, p) < step * 0.68)) continue
-      const k = tris.findIndex((t) => inside(t, p, 1e-12))
-      if (k < 0) continue
+      if (nearby.some((v) => distance(v, p) < step * 0.68)) continue
+      const k = active.find((k) => inside(tris[k]!, p, 1e-12))
+      if (k === undefined) continue
       const [a, b, c] = tris[k]!,
         i = pts.push(p) - 1
       tris[k] = [a, b, i]
+      active.push(tris.length, tris.length + 1)
       tris.push([b, c, i], [c, a, i])
     }
     row++

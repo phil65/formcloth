@@ -1,0 +1,72 @@
+import { test, expect } from 'bun:test'
+import { fromJson, line } from '../src/index.js'
+
+const edge = line([0, 0], [1, 0])
+const draft = (options: object = {}, edges: unknown = [edge]) => ({
+  panels: { p: { name: 'p', outline: { edges }, ...options } },
+  stitches: [],
+})
+test('JSON reader diagnoses malformed containers and stitch data', () => {
+  for (const data of [
+    null,
+    {},
+    [],
+    { panels: [], stitches: [] },
+    { ...draft(), panels: { p: null } },
+    draft({}, {}),
+    draft({}, []),
+    { ...draft(), stitches: null },
+  ])
+    expect(() => fromJson(data)).toThrow(/Use|Give/)
+  const a = { edges: [{ panel: 'p', edge: 0 }] }
+  for (const stitch of [
+    null,
+    {},
+    { a, b: null },
+    { a, b: { edges: {} } },
+    { a, b: { edges: [null] } },
+    { a, b: { edges: [{ panel: 'p', edge: 0.5 }] } },
+    { a, b: a, ratio: '1' },
+  ])
+    expect(() => fromJson({ ...draft(), stitches: [stitch] })).toThrow('Use')
+})
+
+test('JSON reader requires the coordinates specific to each edge kind', () => {
+  const ends = { a: [0, 0], b: [1, 1] }
+  const arc = { kind: 'arc', center: [0, 0], radius: 1, angle: 0, sweep: 90 }
+  for (const e of [
+    null,
+    { kind: 'other', ...ends },
+    { kind: 'line', a: [1, 2] },
+    { kind: 'quad', ...ends },
+    { kind: 'cubic', ...ends, c: [1, 2] },
+    { kind: 'cubic', ...ends, d: [1, 2] },
+    { ...arc, radius: 0 },
+    { ...arc, radius: -1 },
+    { ...arc, angle: NaN },
+    { ...arc, sweep: Infinity },
+  ])
+    expect(() => fromJson(draft({}, [e]))).toThrow('coordinate')
+})
+
+test('JSON reader validates rotation and wrap dimensions before placement', () => {
+  expect(() => fromJson(draft({ rotation: [0, 0, 0, 0] }))).toThrow('quaternion')
+  const w = { widths: [1, 2], radii: [1, 2], span: 1, angle: 0, length: 1 }
+  for (const wrap of [
+    null,
+    {},
+    ...[
+      { widths: [1] },
+      { radii: [1, NaN] },
+      { angle: '0' },
+      { length: 0 },
+      { aspect: -1 },
+      { span: Infinity },
+      { leg: '1' },
+      { rise: null },
+      { arcRadius: NaN },
+      { shoulder: [] },
+    ].map((o) => ({ ...w, ...o })),
+  ])
+    expect(() => fromJson(draft({ wrap }))).toThrow('wrap')
+})

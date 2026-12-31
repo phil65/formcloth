@@ -1,4 +1,4 @@
-import type { Pattern } from '../pattern/index.js'
+import { ArcEdge, type Pattern } from '../pattern/index.js'
 import type { Check } from '../format/shapes.js'
 
 export function checkPattern({ panels, stitches }: Pattern): Check {
@@ -6,10 +6,19 @@ export function checkPattern({ panels, stitches }: Pattern): Check {
     warnings: string[] = []
   if (!Object.keys(panels).length) errors.push('No panels. Add a closed Panel to the component')
   for (const [name, p] of Object.entries(panels)) {
+    if (p.rotation.length === 4 && (!p.rotation.every(Number.isFinite) || !p.rotation.some(Boolean))) {
+      errors.push(`${name} has invalid rotation. Use a finite nonzero quaternion`)
+      continue
+    }
     if (!p.isClosed())
       errors.push(`${name} is open. Join each edge end to the next start, including the last to the first`)
     let valid = true
     for (const [i, e] of p.edges.entries()) {
+      if (e instanceof ArcEdge && !(e.radius > 0 && Number.isFinite(e.radius))) {
+        errors.push(`${name} edge ${i} needs a positive finite arc radius`)
+        valid = false
+        continue
+      }
       const l = e.length()
       if (!Number.isFinite(l) || l < 1e-6 || !e.start.every(Number.isFinite)) {
         valid = false
@@ -59,7 +68,11 @@ export function checkPattern({ panels, stitches }: Pattern): Check {
     if (!(ratio > 0 && Number.isFinite(ratio)))
       errors.push(name + ' has an invalid ratio. Set ratio to 1 for equal lengths')
     else if (valid) {
-      const actual = a.length(panels) / b.length(panels)
+      const left = a.length(panels),
+        right = b.length(panels)
+      if (!(left > 0 && right > 0)) continue
+      const actual = left / right
+      if (!Number.isFinite(actual)) continue
       if (Math.abs(Math.log(actual / ratio)) > Math.log(1.08))
         warnings.push(
           `${name} length ratio is ${actual.toFixed(3)}. Resize the edges or set ratio to ${actual.toFixed(3)} for gathering`,

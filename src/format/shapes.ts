@@ -84,7 +84,10 @@ export const shapes = {
   waistband: choice('StraightWB', 'FittedWB'),
   neckline: choice('circle', 'v', 'square', 'trapezoid', 'curvy', 'boat'),
   collar: choice('stand', 'turtleneck', 'shirt-collar'),
-  sleeve: length(0, 1, 'Sleeve length in metres, 0 for sleeveless'),
+  sleeve: {
+    ...length(0, 1, 'Sleeve length in metres, 0 for sleeveless or at least 0.04'),
+    anyOf: [{ const: 0 }, { minimum: 0.04 }],
+  },
   length: length(0.12, 2, 'Lower garment length in metres'),
   topLength: length(0.25, 1, 'Shoulder to hem in metres'),
   bandWidth: length(0.015, 0.15, 'Waistband height in metres'),
@@ -111,6 +114,7 @@ export interface Check {
   ok: boolean
 }
 function help(s: (typeof shapes)[keyof Garment]) {
+  if ('anyOf' in s) return '0 for sleeveless or a length from 0.04 to 1 m'
   if ('enum' in s) return s.enum.join(' | ')
   if ('pattern' in s) return 'a hex colour like #246780'
   return `${s.type} from ${s.minimum} to ${s.maximum}${'description' in s ? ' (' + s.description + ')' : ''}`
@@ -140,7 +144,11 @@ export function checkGarment(value: unknown): Check {
           ? (s.enum as readonly unknown[]).includes(v)
           : 'pattern' in s
             ? typeof v === 'string' && new RegExp(s.pattern).test(v)
-            : typeof v === 'number' && v >= s.minimum && v <= s.maximum && (s.type === 'number' || Number.isInteger(v))
+            : typeof v === 'number' &&
+              v >= s.minimum &&
+              v <= s.maximum &&
+              (!('anyOf' in s) || v === s.anyOf[0].const || v >= s.anyOf[1].minimum) &&
+              (s.type === 'number' || Number.isInteger(v))
       if (!valid) errors.push(`Invalid ${k}. Write ${help(s)}`)
     }
     if (!g.top || g.top === 'strapless')

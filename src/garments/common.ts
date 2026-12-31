@@ -7,7 +7,8 @@ export function dimensions(input: Body, g: Garment) {
   const b = measures(input)
   const waist = b.waist + (g.ease ?? 0.04)
   const band = g.waistband ? (g.bandWidth ?? 0.045) : 0
-  const height = g.topLength !== undefined && g.top ? b.shoulderHeight - g.topLength : b.waistHeight
+  const height =
+    g.topLength !== undefined && g.top ? b.shoulderHeight - Math.max(g.topLength, b.armscyeDepth + 0.02) : b.waistHeight
   return { b, waist, band, height, start: height - band }
 }
 export function chain(...points: Point[]) {

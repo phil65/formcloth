@@ -84,6 +84,7 @@ function surface(p: Float32Array, index: Uint32Array, group: number[], margin: n
     if (!local && !faces.length) return false
     let best = reach * reach,
       hit = -1,
+      hitInside = false,
       side = 0
     for (const i of faces.length ? faces.concat(local ?? []) : local!) {
       const a = index[i]! * 3,
@@ -116,11 +117,12 @@ function surface(p: Float32Array, index: Uint32Array, group: number[], margin: n
       if (inside) squared = gap * gap
       if (squared < best) {
         best = squared
+        hitInside = inside
         hit = i
         side = gap
       }
     }
-    if (hit < 0 || side >= margin || (side > 0 && best > margin * margin)) return false
+    if (hit < 0 || side >= margin || (!hitInside && best > margin * margin)) return false
     const push = Math.min(0.026, margin - side)
     for (let j = 0; j < 3; j++) pts[k + j] = pts[k + j]! + push * normals[hit + j]!
     return true

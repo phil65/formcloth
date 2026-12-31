@@ -51,8 +51,9 @@ export class Component {
         total = 0
       for (const r of face.edges) {
         const p = panels[r.panel]
-        if (!p) throw new Error('Pass the component containing the target as the fourth argument')
-        const e = p.edges[r.edge]!,
+        if (!Object.hasOwn(panels, r.panel) || !p)
+          throw new Error('Pass the component containing the target as the fourth argument')
+        const e = p.outline.edgeAt(r.edge),
           length = e.length()
         for (let i = 0; i < 16; i++) {
           const point = p.position(e.pointAt(e.parameter((i + 0.5) / 16)))
@@ -60,6 +61,7 @@ export class Component {
         }
         total += length
       }
+      if (!(total > 0 && Number.isFinite(total))) throw new Error('Use an interface with positive finite length')
       return sum.map((n) => n / total) as Vec3
     }
     const a = center(this, selfIf),

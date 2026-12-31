@@ -7,7 +7,10 @@ const escape = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 function paths(p: Panel) {
   const seam = p.outline.linearize(0.004)
-  const cut = p.outline.offset(-Math.sign(signedArea(seam)) * p.seamAllowance, 0.004).edges.map((e) => e.start)
+  const cut =
+    p.seamAllowance === 0
+      ? []
+      : p.outline.offset(-Math.sign(signedArea(seam)) * p.seamAllowance, 0.004).edges.map((e) => e.start)
   const { width, height, left, bottom } = p.bbox()
   // Locate a long chord inside the piece, including on annular sectors.
   let center: Point = [0, 0],
@@ -86,14 +89,14 @@ export function toSvg(pattern: Pattern) {
  <rect width="100%" height="100%" fill="white"/><path d="M30 14v10m0 -5h100m0 -5v10" stroke="#233747" stroke-width="1.5"/>${label([80, height - 13], '10 cm', 10)}`,
   ]
   for (const { p, seam, cut, grain, center, marks } of pieces) {
-    const color = /^#[\da-f]{6}$/i.test(p.color) ? p.color : '#247e86'
+    const color = p.displayColor
     result.push(`<g><polygon points="${points(seam)}" stroke="${color}" stroke-width="1.3" fill="${color}" fill-opacity=".08"/>
- <polygon points="${points(cut)}" stroke="#535d69" fill="none" stroke-dasharray="6 4"/>
+ ${cut.length ? `<polygon points="${points(cut)}" stroke="#535d69" fill="none" stroke-dasharray="6 4"/>` : ''}
  <polyline points="${points(grain)}" marker-start="url(#arrow)" marker-end="url(#arrow)" stroke="#384c59"/>
  ${label(add(center, [0, -4]), p.label === 'body' ? p.name : p.label, 13)}`)
     for (const { at: pt, tip, id, color } of marks)
       result.push(
-        `<polyline points="${points([pt, tip])}" stroke="${color}" stroke-width="3"/><circle cx="${pt[0]}" cy="${height - pt[1]}" r="3" fill="${color}"/>${label(add(pt, [0, 6]), id, 9, color)}`,
+        `<polyline points="${points([pt, tip])}" stroke="${color}" stroke-width="3"/><circle cx="${pt[0]}" cy="${round(height - pt[1])}" r="3" fill="${color}"/>${label(add(pt, [0, 6]), id, 9, color)}`,
       )
     result.push('</g>')
   }
@@ -135,7 +138,7 @@ export function toDxf(pattern: Pattern) {
     codes.push(0, 'TEXT', 8, 'TEXT', 10, x, 20, y, 30, 0, 40, size, 1, s.replace(/[^ -~]/g, '?'))
   }
   for (const { p, cut, seam, grain, marks, center } of layout(pattern).pieces) {
-    path('CUT', cut)
+    if (cut.length) path('CUT', cut)
     path('SEAM', seam.slice(0, -1))
     path('GRAIN', grain, false)
     label(center, p.label === 'body' ? p.name : p.label, 10)
