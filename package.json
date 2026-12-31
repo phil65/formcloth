@@ -1,0 +1,81 @@
+{
+  "name": "formcloth",
+  "version": "0.1.0",
+  "description": "Parametric sewing patterns and lightweight cloth draping in metres",
+  "license": "MIT",
+  "engines": {
+    "bun": ">=1.5",
+    "node": ">=24"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./three": {
+      "types": "./dist/three/index.d.ts",
+      "import": "./dist/three/index.js"
+    },
+    "./package.json": "./package.json",
+    "./program": {
+      "types": "./dist/program/index.d.ts",
+      "import": "./dist/program/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "examples"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && bun build src/index.ts src/program/index.ts src/three/index.ts --outdir dist --root src --target browser --format esm --splitting --packages external --dts",
+    "typecheck": "bun check --no-script",
+    "lint": "bun lint --no-script --max-warnings=0 src test scripts demo examples",
+    "fmt": "bun fmt --no-script src test scripts demo examples",
+    "fmt:check": "bun fmt --no-script --check src test scripts demo examples",
+    "test": "bun test",
+    "dev": "bun demo/serve.ts",
+    "demo": "bun build demo/index.html --outdir demo/dist --target browser --minify"
+  },
+  "peerDependencies": {
+    "three": ">=0.187.0"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0",
+    "yaml": "^2.9.1"
+  },
+  "keywords": [
+    "garment",
+    "sewing",
+    "pattern",
+    "cloth",
+    "xpbd",
+    "three"
+  ],
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ]
+  },
+  "dependencies": {
+    "psychoscript": "^0.22.0"
+  }
+}

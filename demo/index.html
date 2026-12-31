@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>formcloth · Pattern studio</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <strong><i></i>formcloth</strong><span>Pattern studio</span><small>v0.1.0</small>
+    </header>
+    <main>
+      <aside>
+        <label for="preset">Design</label>
+        <select id="preset"></select>
+        <label for="source">Garment YAML</label>
+        <textarea spellcheck="false" id="source"></textarea>
+        <div role="status" id="notice"></div>
+        <h2>Body <small>metres</small></h2>
+        <div id="controls"></div>
+        <button id="reset">Reset measures</button>
+      </aside>
+      <section>
+        <h2>Flat pattern <small id="count"></small><a id="download" download="pattern.svg">Save SVG ↓</a></h2>
+        <div id="paper"></div>
+        <footer>
+          <span>━ Seam</span><span>┄ Cut</span><span>↕ Grain</span><span>● Stitch pairs</span
+          ><button id="zoomOut" aria-label="Zoom out">−</button><button id="fit">Fit</button
+          ><button id="zoomIn" aria-label="Zoom in">+</button>
+        </footer>
+      </section>
+      <section>
+        <h2>Drape <small>Drag to orbit</small><button id="front">Front</button></h2>
+        <div id="stage"></div>
+        <footer id="metrics"></footer>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,232 @@
+import { distance, type Pattern } from '../pattern/index.js'
+import { mannequin } from './mannequin.js'
+import { triangulate, type BodyMesh, type ClothMesh } from './triangulate.js'
+import { collider } from './collision.js'
+
+export interface DrapeOptions {
+  step?: number
+  frames?: number
+  iterations?: number
+  dt?: number
+  gravity?: number
+  stretch?: number
+  bending?: number
+  clearance?: number
+  /** Vertex indices to fix in space. Pass [] for free fall. */
+  pins?: number[]
+}
+export interface DrapeStats {
+  vertices: number
+  triangles: number
+  ms: number
+  maxStitchGap: number
+  meanStitchGap: number
+  collisions: number
+}
+export interface DrapedMesh extends ClothMesh {
+  name: string
+  material: { kind: 'cloth'; roughness: number; doubleSided: boolean }
+  normals: Float32Array
+  joints: Uint8Array
+  weights: Uint8Array
+  moving: number
+  shapes: { shape: number; vertices: Uint16Array; deltas: Float32Array }[]
+  stats: DrapeStats
+}
+
+function normals(p: Float32Array, index: Uint32Array) {
+  const result = new Float32Array(p.length)
+  for (let k = 0; k < index.length; k += 3) {
+    const a = index[k]! * 3,
+      b = index[k + 1]! * 3,
+      c = index[k + 2]! * 3
+    for (let j = 0; j < 3; j++) {
+      const u = (j + 1) % 3,
+        v = (j + 2) % 3
+      const n = (p[b + u]! - p[a + u]!) * (p[c + v]! - p[a + v]!) - (p[c + u]! - p[a + u]!) * (p[b + v]! - p[a + v]!)
+      for (const i of [a, b, c]) result[i + j] = result[i + j]! + n
+    }
+  }
+  for (let i = 0; i < p.length; i += 3) {
+    const l = Math.hypot(result[i]!, result[i + 1]!, result[i + 2]!) || 1
+    for (let j = 0; j < 3; j++) result[i + j] = result[i + j]! / l
+  }
+  return result
+}
+interface Constraint {
+  a: number
+  b: number
+  rest: number
+  alpha: number
+  lambda: number
+}
+function constraints({ index, flat }: ClothMesh, stretch: number, bend: number) {
+  const seen = new Map<number, number>()
+  const links: Constraint[] = []
+  function link(i: number, j: number, alpha: number) {
+    links.push({ a: 3 * i, b: 3 * j, rest: distance(flat[i]!, flat[j]!), alpha, lambda: 0 })
+  }
+  for (let k = 0; k < index.length; k += 3)
+    for (let j = 0; j < 3; j++) {
+      const a = index[k + j]!,
+        b = index[k + ((j + 1) % 3)]!,
+        c = index[k + ((j + 2) % 3)]!
+      const key = Math.min(a, b) * flat.length + Math.max(a, b)
+      const other = seen.get(key)
+      if (other === undefined) {
+        seen.set(key, c)
+        link(a, b, stretch)
+      } else link(c, other, bend)
+    }
+  return links
+}
+
+export function drape(
+  pattern: Pattern,
+  body: BodyMesh = mannequin(pattern.body),
+  options: DrapeOptions = {},
+): DrapedMesh {
+  const start = performance.now()
+  const {
+    frames = 42,
+    iterations = 6,
+    dt = 1 / 75,
+    gravity = 9.81,
+    stretch = 0.000002,
+    bending = 0.002,
+    clearance = 0.012,
+  } = options
+  if (
+    ![frames, iterations].every((n) => Number.isInteger(n) && n > 0) ||
+    !(dt > 0 && dt <= 0.1) ||
+    ![gravity, stretch, bending, clearance].every((n) => Number.isFinite(n) && n >= 0) ||
+    clearance > 0.1
+  )
+    throw new Error(
+      'Use positive frame and iteration counts, dt <= 0.1 and nonnegative physical parameters with clearance <= 0.1',
+    )
+  const mesh = triangulate(pattern, options.step)
+  const { positions, index, flat } = mesh
+  const contact = collider(body, clearance)
+  const p = Float64Array.from(positions),
+    prev = p.slice()
+  const inverse = new Float64Array(p.length).fill(1)
+  const gap = (a: number, b: number) => Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!)
+  const links = constraints(mesh, stretch / dt ** 2, bending / dt ** 2)
+  const seams = mesh.stitches.map(([i, j]) => ({
+    a: 3 * i,
+    b: 3 * j,
+    rest: gap(3 * i, 3 * j),
+    alpha: 0.0001,
+    lambda: 0,
+  }))
+  if (options.pins) {
+    for (const i of options.pins) inverse[3 * i] = 0
+  } else {
+    let top = -Infinity
+    for (let k = 1; k < p.length; k += 3) top = Math.max(top, p[k]!)
+    // Hold waist-only garments on a belt and suspend tops near the shoulder line.
+    for (let k = 0; k < p.length; k += 3) {
+      if (
+        (top < pattern.body.shoulderHeight + 0.035 && p[k + 1]! >= top - 0.003) ||
+        (Math.abs(p[k + 1]! - pattern.body.shoulderHeight - 0.014) < 0.015 &&
+          Math.abs(p[k]!) > 0.075 &&
+          Math.abs(p[k + 2]!) < 0.04)
+      ) {
+        inverse[k] = 0
+        if (p[k + 1]! > pattern.body.shoulderHeight - 0.01 && Math.abs(p[k + 2]!) < 0.04) p[k + 2] = 0
+      }
+    }
+  }
+  function solve(c: Constraint, factor = 1) {
+    const { a, b, alpha } = c,
+      ma = inverse[a]!,
+      mb = inverse[b]!
+    const x = p[a]! - p[b]!,
+      y = p[a + 1]! - p[b + 1]!,
+      z = p[a + 2]! - p[b + 2]!
+    const length = Math.sqrt(x * x + y * y + z * z)
+    if (length < 1e-10 || ma + mb === 0) return
+    const delta = (c.rest * factor - length - alpha * c.lambda) / (ma + mb + alpha)
+    c.lambda += delta
+    const u = (ma * delta) / length,
+      v = (mb * delta) / length
+    p[a] = p[a]! + x * u
+    p[a + 1] = p[a + 1]! + y * u
+    p[a + 2] = p[a + 2]! + z * u
+    p[b] = p[b]! - x * v
+    p[b + 1] = p[b + 1]! - y * v
+    p[b + 2] = p[b + 2]! - z * v
+  }
+  let collisions = 0
+  for (let frame = 1; frame <= frames; frame++) {
+    const pull = Math.max(0, 1 - frame / (frames * 0.58))
+    for (let i = 0; i < p.length; i += 3) {
+      if (!inverse[i]) continue
+      for (let j = i; j < i + 3; j++) {
+        const x = p[j]!
+        p[j] = x + (x - prev[j]!) * 0.89 - (j === i + 1 ? gravity * dt * dt : 0)
+        prev[j] = x
+      }
+    }
+    for (const c of links) c.lambda = 0
+    for (const c of seams) c.lambda = 0
+    for (let it = 0; it < iterations; it++) {
+      for (const c of links) solve(c)
+      if (it === iterations - 1 || it === Math.floor(iterations / 2)) {
+        for (let i = 0; i < p.length; i += 3)
+          if (inverse[i] && contact(p, i)) {
+            collisions++
+            for (let j = i; j < i + 3; j++) prev[j] = 0.5 * (prev[j]! + p[j]!)
+          }
+      }
+      for (const c of seams) solve(c, pull)
+    }
+  }
+  // Probe face centres too. A triangle can cut across a shoulder between three valid vertices.
+  const center = new Float64Array(3)
+  function resolveFaces() {
+    for (let i = 0; i < index.length; i += 3) {
+      const a = 3 * index[i]!,
+        b = 3 * index[i + 1]!,
+        c = 3 * index[i + 2]!
+      const mean = (k: number) => (p[a + k]! + p[b + k]! + p[c + k]!) / 3
+      for (let j = 0; j < 3; j++) center[j] = mean(j)
+      if (!contact(center, 0)) continue
+      collisions++
+      for (let j = 0; j < 3; j++) {
+        const d = (center[j]! - mean(j)) * 0.6
+        for (const v of [a, b, c]) if (inverse[v]) p[v + j] = p[v + j]! + d
+      }
+    }
+  }
+  // Relax competing contacts where several seams meet a joint.
+  for (let pass = 0; pass < 5; pass++) {
+    if (pass < 3) resolveFaces()
+    for (let i = 0; i < p.length; i += 3) if (inverse[i] && contact(p, i)) collisions++
+    for (const c of seams) solve(c, 0)
+  }
+  positions.set(p)
+  const weights = new Uint8Array(flat.length * 4)
+  for (let i = 0; i < weights.length; i += 4) weights[i] = 255
+  const gaps = seams.map(({ a, b }) => gap(a, b))
+  const stats = {
+    vertices: flat.length,
+    triangles: index.length / 3,
+    ms: performance.now() - start,
+    maxStitchGap: gaps.reduce((a, b) => Math.max(a, b), 0),
+    meanStitchGap: gaps.reduce((a, b) => a + b, 0) / (gaps.length || 1),
+    collisions,
+  }
+  return {
+    ...mesh,
+    name: 'garment',
+    material: { kind: 'cloth', roughness: 0.85, doubleSided: true },
+    normals: normals(positions, index),
+    weights,
+    joints: new Uint8Array(weights.length),
+    moving: 0,
+    shapes: [],
+    stats,
+  }
+}
