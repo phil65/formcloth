@@ -1,12 +1,12 @@
+import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { parse } from 'yaml'
 import page from '../demo/index.html'
 import { presets } from '../demo/presets.js'
 import { buildGarment, checkPattern, drape, toSvg, type DrapeStats } from '../src/index.js'
 
-const out =
-  process.argv[2] ??
-  '/home/phil65/.gemini/antigravity/brain/600878df-d7de-4ccf-bd63-50a16caf7dc3/scratch/formcloth-shots'
+const out = process.argv[2] ?? 'out/shots'
+mkdirSync(out, { recursive: true })
 const stats: Record<string, DrapeStats> = {}
 for (const [name, yaml] of Object.entries(presets)) {
   const pattern = buildGarment(parse(yaml))

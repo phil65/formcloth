@@ -178,4 +178,4 @@ bun scripts/shot.ts /tmp/formcloth-shots
 ```
 
 The last command needs headless Chrome or a Playwright Chromium installation. It writes one SVG, PNG and JSON
-report per preset, `studio.png` and `stats.json`. With no argument it uses the local scratch location in the script.
+report per preset, `studio.png` and `stats.json` (defaults to `out/shots` when no path is passed).
