@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added GitHub Pages studio build (`bun run site`), `.garment.ts` browser tab, DXF/JSON downloads, multi-angle camera buttons, CI/Pages workflows, and an `acp-web` AI Garment Assistant drawer with 3D/2D vision tools, `/` prompts and `@` resources.
 - Bounded program placement and seam allowances, rejected invalid JSON allowances and drape pins, and added
   diagnostics for oversized edges and mesh positions that overflow Float32.
 - Fixed open-path crossing detection and preserved defaults for explicitly undefined options and measurements.

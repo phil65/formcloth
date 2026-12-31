@@ -4,25 +4,62 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>formcloth · Pattern studio</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23125d58'/%3E%3Cpath d='M9 21c2-8 7-11 14-10-1 7-4 11-14 10z' fill='none' stroke='%23f6f5f0' stroke-width='2.2' stroke-dasharray='3 2'/%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="Parametric 2D sewing patterns and lightweight 3D XPBD cloth draping in the browser, with an AI Garment Assistant powered by acp-web."
+    />
     <link rel="stylesheet" href="./style.css" />
+    <!-- The chat (acp-web) is loaded when opened; its Markdown renderer is WebAssembly, so it stays external. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "acp-web/ui": "https://cdn.jsdelivr.net/npm/acp-web@0.27.0/dist/ui/index.js",
+          "@pierre/words": "https://cdn.jsdelivr.net/npm/@pierre/words@0.3.0/dist/index.js",
+          "@pierre/words/html": "https://cdn.jsdelivr.net/npm/@pierre/words@0.3.0/dist/html.js"
+        }
+      }
+    </script>
   </head>
   <body>
     <header>
-      <strong><i></i>formcloth</strong><span>Pattern studio</span><small>v0.1.0</small>
+      <strong><i></i>formcloth</strong><span>Pattern studio</span>
+      <nav class="actions" aria-label="Header actions">
+        <a class="ghost" href="https://github.com/phil65/formcloth" target="_blank" rel="noopener">GitHub</a>
+        <button id="agentToggle" class="agent-btn" title="Open AI Garment Assistant (powered by acp-web)">
+          ✨ Agent
+        </button>
+        <small>v0.1.0</small>
+      </nav>
     </header>
-    <main>
-      <aside>
+    <main id="workspace">
+      <aside class="sidebar">
+        <div class="tabs" role="tablist" aria-label="Editor mode">
+          <button id="tabYaml" role="tab" aria-selected="true" class="active">YAML</button>
+          <button id="tabProgram" role="tab" aria-selected="false">.garment.ts</button>
+        </div>
         <label for="preset">Design</label>
         <select id="preset"></select>
-        <label for="source">Garment YAML</label>
-        <textarea spellcheck="false" id="source"></textarea>
+        <label id="sourceLabel" for="source">Garment YAML</label>
+        <textarea spellcheck="false" autocapitalize="off" autocomplete="off" id="source"></textarea>
         <div role="status" id="notice"></div>
         <h2>Body <small>metres</small></h2>
         <div id="controls"></div>
         <button id="reset">Reset measures</button>
       </aside>
       <section>
-        <h2>Flat pattern <small id="count"></small><a id="download" download="pattern.svg">Save SVG ↓</a></h2>
+        <h2>
+          Flat pattern <small id="count"></small>
+          <span class="exports">
+            <a id="download" download="pattern.svg">SVG ↓</a>
+            <a id="downloadDxf" class="ghost" download="pattern.dxf">DXF ↓</a>
+            <a id="downloadJson" class="ghost" download="pattern.json">JSON ↓</a>
+          </span>
+        </h2>
         <div id="paper"></div>
         <footer>
           <span>━ Seam</span><span>┄ Cut</span><span>↕ Grain</span><span>● Stitch pairs</span
@@ -31,10 +68,19 @@
         </footer>
       </section>
       <section>
-        <h2>Drape <small>Drag to orbit</small><button id="front">Front</button></h2>
+        <h2>
+          Drape <small>Drag to orbit</small>
+          <span class="views" role="group" aria-label="Camera view">
+            <button id="front" data-view="front">Front</button>
+            <button id="view34" data-view="three-quarter">3/4</button>
+            <button id="viewSide" data-view="side">Side</button>
+            <button id="viewBack" data-view="back">Back</button>
+          </span>
+        </h2>
         <div id="stage"></div>
         <footer id="metrics"></footer>
       </section>
+      <aside id="chat" class="chat-drawer" hidden aria-label="AI Garment Assistant"></aside>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Parametric sewing patterns and lightweight cloth draping in metres",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/phil65/formcloth.git"
+  },
+  "homepage": "https://phil65.github.io/formcloth/",
+  "bugs": {
+    "url": "https://github.com/phil65/formcloth/issues"
+  },
   "engines": {
     "bun": ">=1.5",
     "node": ">=24"
@@ -40,8 +48,9 @@
     "fmt": "bun fmt --no-script src test scripts demo examples",
     "fmt:check": "bun fmt --no-script --check src test scripts demo examples",
     "test": "bun test",
-    "dev": "bun demo/serve.ts",
-    "demo": "bun build demo/index.html --outdir demo/dist --target browser --minify"
+    "dev": "bun scripts/site.ts --serve",
+    "site": "bun scripts/site.ts",
+    "demo": "bun scripts/site.ts"
   },
   "peerDependencies": {
     "three": ">=0.187.0"
@@ -54,6 +63,7 @@
   "devDependencies": {
     "@types/bun": "^1.5.0",
     "@types/three": "^0.188.0",
+    "acp-web": "^0.27.0",
     "playwright-core": "^1.66.1",
     "three": "^0.188.0",
     "yaml": "^2.9.1"

@@ -6,11 +6,11 @@ A sibling of formfolk, formhouse, formcad and formmotion. The component and inte
 ETH Zurich's [GarmentCode](https://github.com/maria-korosteleva/GarmentCode) (MIT). The drafts, procedural mannequin,
 meshing and solver are implemented here. No body assets or sibling packages are required.
 
-## Try it locally
+## Try it
 
-Run `bun install`, then `bun run dev` and open the printed local URL. Pick a design, edit the YAML or move a
-measurement slider. Zoom the sheet to read the stitch marks. Drag the mannequin to orbit and scroll to zoom.
-`bun run demo` builds the static site in `demo/dist`.
+Live browser studio: https://phil65.github.io/formcloth/ (YAML & `.garment.ts` editor, body measurement sliders, full-scale SVG/DXF/JSON pattern export, interactive 3D XPBD drape, and an **AI Garment Assistant powered by [`acp-web`](https://www.npmjs.com/package/acp-web)** with 3D/2D vision capture, `/` prompts and `@` resources).
+
+Or run it locally: `bun install`, then `bun run dev` and open the printed local URL. `bun run site` builds the static site in `site/`.
 
 ```ts
 import { buildGarment, checkPattern, drape, mannequin, toSvg, toDxf, toJson, fromJson } from 'formcloth'
