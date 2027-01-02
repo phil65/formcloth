@@ -70,9 +70,46 @@ test('JSON reader validates rotation and wrap dimensions before placement', () =
       { span: Infinity },
       { leg: '1' },
       { rise: null },
+      { rise: -0.1 },
       { arcRadius: NaN },
       { shoulder: [] },
+      { shoulder: -0.05 },
     ].map((o) => ({ ...w, ...o })),
   ])
     expect(() => fromJson(draft({ wrap }))).toThrow('wrap')
+  expect(fromJson(draft({ wrap: { ...w, shoulder: 0, rise: 0 } })).panels.p!.wrap!.shoulder).toBe(0)
+})
+
+test('fromJson clones object inputs instead of aliasing caller data', () => {
+  const raw = {
+    panels: {
+      p: {
+        name: 'p',
+        pivot: [0, 0],
+        translation: [0, 1, 0],
+        rotation: [0, 0, 0],
+        wrap: { widths: [1, 2], radii: [1, 2], span: 1, angle: 0, length: 1 },
+        outline: {
+          edges: [
+            { kind: 'line', a: [0, 0], b: [1, 0] },
+            { kind: 'line', a: [1, 0], b: [0, 1] },
+            { kind: 'line', a: [0, 1], b: [0, 0] },
+          ],
+        },
+      },
+    },
+    stitches: [{ a: { edges: [{ panel: 'p', edge: 0 }] }, b: { edges: [{ panel: 'p', edge: 1 }] } }],
+    meta: { tag: 'v1' },
+  }
+  const restored = fromJson(raw)
+  restored.panels.p!.translation[0] = 99
+  restored.panels.p!.pivot[0] = 42
+  restored.panels.p!.wrap!.widths[0] = 77
+  restored.stitches[0]!.a.edges[0]!.edge = 9
+  restored.meta.tag = 'changed'
+  expect(raw.panels.p.translation[0]).toBe(0)
+  expect(raw.panels.p.pivot[0]).toBe(0)
+  expect(raw.panels.p.wrap.widths[0]).toBe(1)
+  expect(raw.stitches[0]!.a.edges[0]!.edge).toBe(0)
+  expect(raw.meta.tag).toBe('v1')
 })

@@ -8,6 +8,7 @@ import {
   drape,
   Component,
   line,
+  quad,
   Panel,
   iface,
   Interface,
@@ -182,4 +183,39 @@ test('automatic supports let separated shoulder seams close on a supplied mesh',
   const pattern = buildGarment({ top: 'Tee' })
   const result = drape(pattern, mannequin(pattern.body))
   expect(result.stats.maxStitchGap).toBeLessThan(0.001)
+})
+
+test('default mannequin releases separated pinned top seams so flat panels close', () => {
+  const front = new Panel(
+    'front',
+    [
+      line([0, 0], [0.4, 0]),
+      line([0.4, 0], [0.4, -0.5]),
+      quad([0.4, -0.5], [0.2, -0.55], [0, -0.5]),
+      line([0, -0.5], [0, 0]),
+    ],
+    { translation: [-0.2, 1.1, 0.18] },
+  )
+  const back = new Panel('back', front.outline, { translation: [0.2, 1.1, -0.18], rotation: [0, 180, 0] })
+  const pattern = new Component([front, back])
+    .sew(iface(front, 1), iface(back, 3, true))
+    .sew(iface(front, 3), iface(back, 1, true))
+    .assembly()
+  const result = drape(pattern)
+  expect(result.stats.maxStitchGap).toBeLessThan(0.001)
+  expect(result.stats.meanStitchGap).toBeLessThan(0.001)
+})
+
+test('drape rejects overflowing XPBD compliance and Float32 gravity overflow', () => {
+  const p = buildGarment({ waistband: 'StraightWB' })
+  expect(() => drape(p, empty, { frames: 2, dt: 1e-200, stretch: 1 })).toThrow('physical')
+  expect(() => drape(p, empty, { frames: 2, stretch: 1e306 })).toThrow('physical')
+  expect(() => drape(p, empty, { frames: 2, bending: 1e306 })).toThrow('physical')
+  expect(() => drape(p, empty, { frames: 2, pins: [], gravity: 1e300 })).toThrow('Float32')
+})
+
+test('triangulate rejects empty stitch interfaces with a clear error', () => {
+  const p = new Panel('a', [line([0, 0], [1, 0]), line([1, 0], [1, 1]), line([1, 1], [0, 1]), line([0, 1], [0, 0])])
+  const pattern = new Component([p]).sew(iface(p, []), iface(p, 0)).assembly()
+  expect(() => triangulate(pattern)).toThrow('nonempty stitch')
 })

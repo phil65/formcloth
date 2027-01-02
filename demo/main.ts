@@ -21,6 +21,7 @@ import {
   toDxf,
   toJson,
   mannequin,
+  measures,
   garmentGuide,
   type BodyMeasures,
   type Pattern,
@@ -110,7 +111,9 @@ function setDownloads(pattern: Pattern, svg: string) {
   URL.revokeObjectURL(jsonUrl)
   svgUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
   dxfUrl = URL.createObjectURL(new Blob([toDxf(pattern)], { type: 'application/dxf' }))
-  jsonUrl = URL.createObjectURL(new Blob([JSON.stringify(toJson(pattern), null, 2)], { type: 'application/json' }))
+  jsonUrl = URL.createObjectURL(
+    new Blob([JSON.stringify(JSON.parse(toJson(pattern)), null, 2)], { type: 'application/json' }),
+  )
   ;(el('download') as HTMLAnchorElement).href = svgUrl
   ;(el('downloadDxf') as HTMLAnchorElement).href = dxfUrl
   ;(el('downloadJson') as HTMLAnchorElement).href = jsonUrl
@@ -162,6 +165,7 @@ async function update(): Promise<string> {
     const check = checkPattern(result.pattern)
     return showPattern(result.pattern, check.warnings)
   } catch (e) {
+    if (id !== runId) return lastSummary
     const message = e instanceof Error ? e.message : String(e)
     el('notice').textContent = message
     lastSummary = `Error: ${message}`
@@ -273,8 +277,17 @@ const desk: Desk = {
     return update()
   },
   async setBody(patch: Partial<BodyMeasures>) {
-    Object.assign(body, patch)
-    if (patch.height !== undefined && patch.inseam === undefined) body.inseam = body.height * 0.46
+    const next: BodyMeasures = { ...body, ...patch }
+    if (patch.height !== undefined && patch.inseam === undefined) next.inseam = next.height * 0.46
+    try {
+      measures(next)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      el('notice').textContent = message
+      lastSummary = `Error: ${message}`
+      return lastSummary
+    }
+    Object.assign(body, next)
     sliders()
     setView('front')
     return update()

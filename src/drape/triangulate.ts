@@ -1,13 +1,4 @@
-import {
-  cross,
-  sub,
-  distance,
-  type Pattern,
-  type Interface,
-  type Point,
-  type Edge,
-  signedArea,
-} from '../pattern/index.js'
+import { type Pattern, type Interface, type Point, type Edge, signedArea } from '../pattern/index.js'
 
 export interface BodyMesh {
   positions: Float32Array
@@ -36,6 +27,7 @@ function route(face: Interface, all: Map<string, Boundary[]>) {
     total += part.edge.length()
     return { part, start, end: total, reverse: r.reverse }
   })
+  if (!pieces.length) throw new Error('Use nonempty stitch interfaces before draping')
   return {
     breaks: pieces.map((p) => p.start / total),
     total,
@@ -155,15 +147,27 @@ function fill(pts: Point[], step: number) {
   const ring = pts.map((_, i) => i)
   if (signedArea(pts) < 0) ring.reverse()
   const tris: Tri[] = []
-  const orient = (i: number, j: number, p: Point) => cross(sub(pts[j]!, pts[i]!), sub(p, pts[i]!))
-  const inside = ([a, b, c]: Tri, p: Point, tol: number) =>
-    orient(a, b, p) >= tol && orient(b, c, p) >= tol && orient(c, a, p) >= tol
+  const orient = (i: number, j: number, px: number, py: number) => {
+    const a = pts[i]!,
+      b = pts[j]!
+    return (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])
+  }
+  const inside = ([a, b, c]: Tri, px: number, py: number, tol: number) =>
+    orient(a, b, px, py) >= tol && orient(b, c, px, py) >= tol && orient(c, a, px, py) >= tol
   while (ring.length > 2) {
     const k = ring.findIndex((b, i) => {
       const a = ring.at(i - 1)!,
         c = ring[(i + 1) % ring.length]!
       const tri: Tri = [a, b, c]
-      if (orient(a, b, pts[c]!) < 1e-12 || ring.some((j) => !tri.includes(j) && inside(tri, pts[j]!, -1e-12)))
+      const pc = pts[c]!
+      if (
+        orient(a, b, pc[0], pc[1]) < 1e-12 ||
+        ring.some((j) => {
+          if (j === a || j === b || j === c) return false
+          const pj = pts[j]!
+          return inside(tri, pj[0], pj[1], -1e-12)
+        })
+      )
         return false
       tris.push(tri)
       return true
@@ -172,26 +176,64 @@ function fill(pts: Point[], step: number) {
     ring.splice(k, 1)
   }
   let row = 0
+  const clearance = step * 0.68,
+    clearance2 = clearance * clearance
   for (let y = bottom + step * 0.8; y < top; y += step * 0.866) {
-    // Only triangles crossing this scanline can contain its samples.
-    const active: number[] = []
-    for (const [k, [a, b, c]] of tris.entries()) {
-      const ya = pts[a]![1],
-        yb = pts[b]![1],
-        yc = pts[c]![1]
-      if (Math.min(ya, yb, yc) < y && Math.max(ya, yb, yc) > y) active.push(k)
+    // Track only triangles straddling this scanline along with their x spans.
+    const active: { k: number; minX: number; maxX: number }[] = []
+    const pushIfActive = (k: number, minAfter: number) => {
+      const [a, b, c] = tris[k]!
+      const pa = pts[a]!,
+        pb = pts[b]!,
+        pc = pts[c]!
+      const ya = pa[1],
+        yb = pb[1],
+        yc = pc[1]
+      if (Math.min(ya, yb, yc) >= y || Math.max(ya, yb, yc) <= y) return
+      const maxX = Math.max(pa[0], pb[0], pc[0])
+      if (maxX <= minAfter) return
+      active.push({ k, minX: Math.min(pa[0], pb[0], pc[0]), maxX })
     }
-    const nearby = boundary.filter((v) => Math.abs(v[1] - y) < step * 0.68)
+    for (let k = 0; k < tris.length; k++) pushIfActive(k, left)
+    const nearby = boundary.filter((v) => Math.abs(v[1] - y) < clearance)
     for (let x = left + step * (0.75 + 0.5 * (row % 2)); x < right; x += step) {
-      const p: Point = [x, y]
-      if (nearby.some((v) => distance(v, p) < step * 0.68)) continue
-      const k = active.find((k) => inside(tris[k]!, p, 1e-12))
-      if (k === undefined) continue
+      let close = false
+      for (const v of nearby) {
+        const dx = v[0] - x
+        if (Math.abs(dx) < clearance && dx * dx + (v[1] - y) ** 2 < clearance2) {
+          close = true
+          break
+        }
+      }
+      if (close) continue
+      let slot = -1
+      for (let m = 0; m < active.length;) {
+        const entry = active[m]!
+        if (x >= entry.maxX) {
+          const last = active.pop()!
+          if (m < active.length) active[m] = last
+          continue
+        }
+        if (x > entry.minX && inside(tris[entry.k]!, x, y, 1e-12)) {
+          slot = m
+          break
+        }
+        m++
+      }
+      if (slot < 0) continue
+      const k = active[slot]!.k
       const [a, b, c] = tris[k]!,
-        i = pts.push(p) - 1
+        i = pts.push([x, y]) - 1
+      const t1 = tris.length,
+        t2 = t1 + 1
       tris[k] = [a, b, i]
-      active.push(tris.length, tris.length + 1)
       tris.push([b, c, i], [c, a, i])
+      // Remove the split triangle and re-add only children still straddling y to the right of x.
+      const last = active.pop()!
+      if (slot < active.length) active[slot] = last
+      pushIfActive(k, x)
+      pushIfActive(t1, x)
+      pushIfActive(t2, x)
     }
     row++
   }
@@ -219,12 +261,22 @@ function fill(pts: Point[], step: number) {
     if (l === undefined || r === undefined) continue
     const c = tris[l]!.find((v) => v !== a && v !== b)!,
       d = tris[r]!.find((v) => v !== a && v !== b)!
+    const pa = pts[a]!,
+      pb = pts[b]!
     const cot = (v: number) => {
-      const u = sub(pts[a]!, pts[v]!),
-        w = sub(pts[b]!, pts[v]!)
-      return (u[0] * w[0] + u[1] * w[1]) / Math.abs(cross(u, w))
+      const pv = pts[v]!,
+        ux = pa[0] - pv[0],
+        uy = pa[1] - pv[1],
+        wx = pb[0] - pv[0],
+        wy = pb[1] - pv[1]
+      return (ux * wx + uy * wy) / Math.abs(ux * wy - uy * wx)
     }
-    if (cot(c) + cot(d) >= -1e-9 || orient(c, d, pts[b]!) <= 1e-12 || orient(d, c, pts[a]!) <= 1e-12) continue
+    if (
+      cot(c) + cot(d) >= -1e-9 ||
+      orient(c, d, pts[b]![0], pts[b]![1]) <= 1e-12 ||
+      orient(d, c, pts[a]![0], pts[a]![1]) <= 1e-12
+    )
+      continue
     owner.delete(key)
     owner.delete(b * n + a)
     update([c, d, b], l)

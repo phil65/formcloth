@@ -191,3 +191,22 @@ test('a zero-length stitch side produces a degenerate edge error without a ratio
     expect(check.warnings).toEqual([])
   }
 })
+
+test('checkPattern rejects Float32-overflowing placement and mirror preserves immutability, grainline and wrap.leg', () => {
+  const overflow = new Panel('far', square(), { translation: [1e39, 1, 0] })
+  expect(checkPattern(new Component([overflow]).assembly()).errors.join()).toContain('3D placement')
+
+  const shared: [number, number, number] = [0.2, 1, 0]
+  const p = new Panel('bias', square(), {
+    translation: shared,
+    grainline: 45,
+    wrap: { widths: [1, 1], radii: [1, 1], length: 1, span: 1, angle: 0.5 },
+  })
+  const c = new Component([p]).mirror()
+  expect(shared[0]).toBe(0.2)
+  expect(p.translation[0]).toBe(-0.2)
+  expect(p.grainline).toBe(135)
+  expect(p.wrap!.leg).toBeUndefined()
+  c.mirror()
+  expect(p.grainline).toBe(45)
+})

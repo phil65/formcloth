@@ -92,10 +92,12 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
     bending = 0.002,
     clearance = 0.012,
   } = options
+  const stretchAlpha = stretch / dt ** 2,
+    bendAlpha = bending / dt ** 2
   if (
     ![frames, iterations].every((n) => Number.isInteger(n) && n > 0) ||
     !(dt > 0 && dt <= 0.1) ||
-    ![gravity, stretch, bending, clearance].every((n) => Number.isFinite(n) && n >= 0) ||
+    ![gravity, stretch, bending, clearance, stretchAlpha, bendAlpha].every((n) => Number.isFinite(n) && n >= 0) ||
     clearance > 0.1
   )
     throw new Error(
@@ -108,7 +110,7 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
     prev = p.slice()
   const inverse = new Float64Array(p.length).fill(1)
   const gap = (a: number, b: number) => Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!)
-  const links = constraints(mesh, stretch / dt ** 2, bending / dt ** 2)
+  const links = constraints(mesh, stretchAlpha, bendAlpha)
   const seams = mesh.stitches.map(([i, j]) => ({
     a: 3 * i,
     b: 3 * j,
@@ -138,8 +140,7 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
       }
     }
     // Separated seam partners cannot both stay pinned at their original depths.
-    if (body)
-      for (const { a, b, rest } of seams) if (!inverse[a] && !inverse[b] && rest > 1e-6) inverse[Math.max(a, b)] = 1
+    for (const { a, b } of seams) if (!inverse[a] && !inverse[b] && gap(a, b) > 1e-6) inverse[Math.max(a, b)] = 1
   }
   function solve(c: Constraint, factor = 1) {
     const { a, b, alpha } = c,
@@ -207,9 +208,12 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
   for (let pass = 0; pass < 5; pass++) {
     if (pass < 3) resolveFaces()
     for (let i = 0; i < p.length; i += 3) if (inverse[i] && contact(p, i)) collisions++
+    for (const c of seams) c.lambda = 0
     for (const c of seams) solve(c, 0)
   }
   positions.set(p)
+  if (!positions.every(Number.isFinite))
+    throw new Error('Drape positions overflowed Float32. Reduce gravity, dt or panel offsets')
   const weights = new Uint8Array(flat.length * 4)
   for (let i = 0; i < weights.length; i += 4) weights[i] = 255
   const gaps = seams.map(({ a, b }) => gap(a, b))

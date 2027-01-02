@@ -69,11 +69,19 @@ test('programs bound panel placement, wrap dimensions and seam allowances', asyn
     { arcRadius: 101 },
     { leg: -101 },
     { rise: 101 },
+    { rise: -0.1 },
     { shoulder: 101 },
+    { shoulder: -0.1 },
     { aspect: 1e39 },
     { aspect: 1e-39 },
   ])
     await expect(run({ wrap: { ...base, ...fields } })).rejects.toThrow('wrap')
+  const clamped = await runProgram(
+    wrap(
+      "return pattern([panel('p',[line([0,1],[1,1]),line([1,1],[0,2]),line([0,2],[0,1])],{wrap:{widths:[1,1],radii:[1,1],length:1,span:1,angle:0,shoulder:1e-50,leg:1,rise:1e-50}})])",
+    ),
+  )
+  expect(triangulate(clamped.pattern).positions.every(Number.isFinite)).toBeTrue()
   const result = await run({ translation: [-100, 1, 100], pivot: [100, 0], seamAllowance: 1 })
   expect(result.pattern.panels.p!.seamAllowance).toBe(1)
 })

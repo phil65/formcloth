@@ -36,9 +36,9 @@ export function checkPattern({ panels, stitches }: Pattern): Check {
     let low = Infinity
     for (const pt of p.outline.linearize(0.01)) {
       const world = p.position(pt)
-      if (!world.every(Number.isFinite)) {
+      if (!world.every((v) => Number.isFinite(Math.fround(v)))) {
         errors.push(
-          `${name} has invalid 3D placement. Use finite translation and rotation and positive wrap dimensions`,
+          `${name} has invalid 3D placement. Use finite Float32 translation and rotation and valid wrap dimensions`,
         )
         break
       }

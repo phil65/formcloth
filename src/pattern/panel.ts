@@ -109,7 +109,7 @@ export class Panel {
       z = (Math.cos(angle) * radius) / (w.aspect ?? 1)
       y = -h
       if (w.shoulder) {
-        const lift = Math.max(0, 1 - h / w.shoulder)
+        const lift = Math.max(0, Math.min(1, 1 - h / w.shoulder))
         const front = Math.cos(w.angle)
         x = x * (1 - lift) + front * point[0] * lift
         z =
@@ -117,7 +117,7 @@ export class Panel {
         y += 0.029 * lift
       }
       if (w.leg && w.rise) {
-        const f = Math.max(0, 1 - h / w.rise)
+        const f = Math.max(0, Math.min(1, 1 - h / w.rise))
         const side = Math.sign(w.leg),
           front = Math.cos(w.angle)
         const thigh = x + w.leg
