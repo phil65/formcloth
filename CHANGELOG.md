@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2027-01-02
+
 - Fixed default-mannequin automatic pinning so separated top seam partners release and close cleanly, reset seam multipliers in post-relaxation, validated XPBD compliance/Float32 outputs, and guarded empty stitch interfaces in `triangulate`.
 - Sped up interior scanline point insertion and edge flipping in `triangulate` (removing per-test tuple allocations and pruning inactive triangles).
 - Clamped wrap `shoulder`/`rise` blend factors to `[0, 1]`, rejected negative `shoulder`/`rise` in JSON and Float32-overflowing placement in `checkPattern`, cloned `fromJson` object inputs, and fixed `Component.mirror` translation immutability, grainline reflection and optional `wrap.leg`.
