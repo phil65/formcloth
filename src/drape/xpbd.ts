@@ -1,4 +1,4 @@
-import { distance, type Pattern } from '../pattern/index.js'
+import { cross, distance, sub, type Pattern } from '../pattern/index.js'
 import { mannequin } from './mannequin.js'
 import { triangulate, type BodyMesh, type ClothMesh } from './triangulate.js'
 import { collider } from './collision.js'
@@ -6,6 +6,7 @@ import { collider } from './collision.js'
 export interface DrapeOptions {
   step?: number
   frames?: number
+  /** Solver passes per frame. Without it, large cloth gets shorter time steps. */
   iterations?: number
   dt?: number
   gravity?: number
@@ -126,6 +127,19 @@ function releaseTornPins({ flat, stitches, ranges }: ClothMesh, p: Float64Array,
   }
 }
 
+/**
+ * Large cloth weighs more than a few passes can hold: its edges stretch until they slip past a shoulder or an arm.
+ * Shorter time steps cure that much better than more passes. Sizes count against the body, and a jumpsuit needs one.
+ */
+function stepsPerFrame({ index, flat }: ClothMesh, height: number) {
+  let area = 0
+  for (let k = 0; k < index.length; k += 3) {
+    const a = flat[index[k]!]!
+    area += Math.abs(cross(sub(flat[index[k + 1]!]!, a), sub(flat[index[k + 2]!]!, a))) / 2
+  }
+  return Math.max(1, Math.ceil(Math.sqrt(area) / (0.73 * height)))
+}
+
 export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions = {}): DrapedMesh {
   const start = performance.now()
   const {
@@ -155,7 +169,8 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
     prev = p.slice()
   const inverse = new Float64Array(p.length).fill(1)
   const gap = (a: number, b: number) => Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!)
-  const links = constraints(mesh, stretchAlpha, bendAlpha)
+  const perFrame = options.iterations === undefined ? stepsPerFrame(mesh, pattern.body.height) : 1
+  const links = constraints(mesh, stretchAlpha * perFrame ** 2, bendAlpha * perFrame ** 2)
   const seams = mesh.stitches.map(([i, j]) => ({
     a: 3 * i,
     b: 3 * j,
@@ -207,13 +222,16 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
     p[b + 2] = p[b + 2]! - z * v
   }
   let collisions = 0
-  for (let frame = 1; frame <= frames; frame++) {
-    const pull = Math.max(0, 1 - frame / (frames * 0.58))
+  const steps = frames * perFrame,
+    fall = (gravity * dt * dt) / perFrame ** 2,
+    keep = 0.89 ** (1 / perFrame)
+  for (let step = 1; step <= steps; step++) {
+    const pull = Math.max(0, 1 - step / (steps * 0.58))
     for (let i = 0; i < p.length; i += 3) {
       if (!inverse[i]) continue
       for (let j = i; j < i + 3; j++) {
         const x = p[j]!
-        p[j] = x + (x - prev[j]!) * 0.89 - (j === i + 1 ? gravity * dt * dt : 0)
+        p[j] = x + (x - prev[j]!) * keep - (j === i + 1 ? fall : 0)
         prev[j] = x
       }
     }
