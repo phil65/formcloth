@@ -1,14 +1,15 @@
-import type * as cloth from 'formcloth'
-import type {Dice} from 'formcloth/program'
+import type { BodyMeasures } from 'formcloth'
+import type { Dice, ProgramHelpers } from 'formcloth/program'
+
 declare global {
- type TailorBody=Required<cloth.BodyMeasures>
- type Rolls=Dice
- const panel:typeof cloth.panel
- const line:typeof cloth.line
- const quad:typeof cloth.quad
- const cubic:typeof cloth.cubic
- const arc:typeof cloth.arc
- const stitch:typeof cloth.stitch
- const iface:typeof cloth.iface
- const pattern:(panels:cloth.Panel[],stitches?:cloth.Stitch[])=>unknown
+  type TailorBody = Required<BodyMeasures>
+  type Rolls = Dice
+  const line: ProgramHelpers['line']
+  const quad: ProgramHelpers['quad']
+  const cubic: ProgramHelpers['cubic']
+  const arc: ProgramHelpers['arc']
+  const panel: ProgramHelpers['panel']
+  const iface: ProgramHelpers['iface']
+  const stitch: ProgramHelpers['stitch']
+  const pattern: ProgramHelpers['pattern']
 }

@@ -1,8 +1,16 @@
-import { Host, Runtime } from 'psychoscript'
+import { CodeError as ScriptError, generatorOf } from 'madmanscript'
 import { chance, measures, type BodyMeasures } from '../format/shapes.js'
 import { fromJson } from '../export/json.js'
 import { checkPattern } from '../check/index.js'
-import { ArcEdge, CubicBezierEdge, QuadBezierEdge, distance, type Pattern } from '../pattern/index.js'
+import {
+  ArcEdge,
+  CubicBezierEdge,
+  QuadBezierEdge,
+  distance,
+  type PanelOptions,
+  type Pattern,
+  type Point,
+} from '../pattern/index.js'
 
 export class CodeError extends Error {
   constructor(
@@ -26,118 +34,43 @@ export interface ProgramResult {
   options: Record<string, unknown>
   logs: string[]
 }
-export interface Dice {
-  chance(name: string, share?: number): boolean
-  between(name: string, from: number, to: number): number
-  whole(name: string, from: number, to: number): number
-  pick<T>(name: string, list: T[]): T
-}
-const prelude = `
- Math['random']=()=>{throw new Error('Use dice.between(name, 0, 1)')};
- for (const method of ['match','search','matchAll']) {
-   String.prototype[method]=()=>{throw new Error('Use plain string operations such as indexOf, includes or slice')};
- }
- const __dice={
- chance:(name,share=.5)=>__roll(name)<share,
- between:(name,a,b)=>a+(b-a)*__roll(name),
- whole:(name,a,b)=>a+Math.floor((b-a+1)*__roll(name)),
- pick:(name,items)=>items[Math.floor(__roll(name)*items.length)]
- };
- const line=(a,b)=>({kind:'line',a,b});
- const quad=(a,c,b)=>({kind:'quad',a,c,b});
- const cubic=(a,c,d,b)=>({kind:'cubic',a,c,d,b});
- const arc=(center,radius,angle,sweep)=>({kind:'arc',center,radius,angle,sweep});
- const panel=(name,edges,settings={})=>({...settings,name,outline:{edges}});
- const iface=(p,indices,flip=false,ruffle=1)=>({edges:[].concat(indices).map(edge=>({panel:typeof p==='string'?p:p.name,edge})),flip,ruffle});
- const stitch=(a,b,ratio=1)=>({a,b,ratio});
- const pattern=(panels,stitches=[])=>({panels,stitches});
-`.replace(/\n\s*/g, ' ')
+export type { Dice } from 'madmanscript'
 
-const allowed = new Set(
-  'Math Number String Boolean Array Object JSON Set Map Error TypeError RangeError Infinity NaN undefined parseFloat parseInt isFinite isNaN console line quad cubic arc panel iface stitch pattern'.split(
-    ' ',
-  ),
-)
-function inspect(ast: unknown, globals: readonly string[]) {
-  const forbidden = new Set(globals.filter((name) => !allowed.has(name)))
-  const stack = [{ value: ast, inFunction: false }]
-  while (stack.length) {
-    const { value, inFunction } = stack.pop()!
-    if (!value || typeof value !== 'object') continue
-    const n = value as {
-      type?: string
-      name?: string
-      regex?: unknown
-      computed?: boolean
-      loc?: { start: { line: number } }
-    }
-    const line = n.loc?.start.line ?? 1
-    if (n.type?.startsWith('Import') || n.regex)
-      throw new CodeError(
-        'Omit imports and regular expressions. Use local functions and string operations',
-        line,
-        'read',
-      )
-    if (n.type === 'ReturnStatement' && !inFunction)
-      throw new CodeError('Move the top-level return inside garment()', line, 'read')
-    if (n.type === 'Identifier' && n.name && forbidden.has(n.name))
-      throw new CodeError(
-        `${n.name} is unavailable. Use the supplied body, dice, set and pattern helpers`,
-        line,
-        'read',
-      )
-    const nested =
-      inFunction ||
-      n.type === 'FunctionDeclaration' ||
-      n.type === 'FunctionExpression' ||
-      n.type === 'ArrowFunctionExpression'
-    for (const [key, field] of Object.entries(n).reverse()) {
-      if (!n.computed && (key === 'property' || key === 'key')) continue
-      if (field && typeof field === 'object' && key !== 'loc') stack.push({ value: field, inFunction: nested })
-    }
-  }
-  // Also reject globals the compiler introduces without an identifier node.
-  for (const name of forbidden)
-    throw new CodeError(`${name} is unavailable. Use the supplied pattern helpers`, 1, 'read')
+const curves = {
+  line: (a: Point, b: Point) => ({ kind: 'line' as const, a, b }),
+  quad: (a: Point, c: Point, b: Point) => ({ kind: 'quad' as const, a, c, b }),
+  cubic: (a: Point, c: Point, d: Point, b: Point) => ({ kind: 'cubic' as const, a, c, d, b }),
+  arc: (center: Point, radius: number, angle: number, sweep: number) => ({
+    kind: 'arc' as const,
+    center,
+    radius,
+    angle,
+    sweep,
+  }),
 }
-function read(source: string, timeout: number) {
-  const deadline = performance.now() + timeout
-  const runtime = Runtime.make({ typescript: true })
-  const exported = new Set<string>()
-  let main = 0
-  // Only erase tokens identified as exports by the parser, keeping source locations.
-  for (;;) {
-    const program = runtime.compile(source)
-    if (program.ok) {
-      inspect(program.value.ast, program.value.globals)
-      if (!main) throw new CodeError('Write export default function garment(body, dice, set)', 1, 'read')
-      return { source, main, fields: [...exported].join(',') }
-    }
-    const { message, location } = program.error
-    const { line, column } = location ?? { line: 1, column: 1 }
-    const offset =
-      source
-        .split('\n')
-        .slice(0, line - 1)
-        .reduce((n, s) => n + s.length + 1, 0) +
-      column -
-      1
-    const token = /^export(\s+default(?=\s+function\s+garment\b)|(?=\s+const\s+(meta|options)\b))/.exec(
-      source.slice(offset),
-    )
-    if (!token) throw new CodeError(message, line, 'read')
-    if (performance.now() > deadline)
-      throw new CodeError('Reading took too long. Simplify the program', line, 'endless')
-    if (token[2]) {
-      if (exported.has(token[2])) throw new CodeError('Export each constant only once', line, 'read')
-      exported.add(token[2])
-    } else {
-      if (main) throw new CodeError('Export only one garment function', line, 'read')
-      main = line
-    }
-    source = source.slice(0, offset) + token[0].replace(/\S/g, ' ') + source.slice(offset + token[0].length)
-  }
+type DraftEdge = ReturnType<(typeof curves)[keyof typeof curves]>
+const panel = (name: string, edges: DraftEdge[], settings: PanelOptions = {}) => ({
+  ...settings,
+  name,
+  outline: { edges },
+})
+type DraftPanel = ReturnType<typeof panel>
+const iface = (p: string | DraftPanel, indices: number | number[], flip: boolean = false, ruffle: number = 1) => {
+  const name = typeof p === 'string' ? p : p.name
+  const list = Array.isArray(indices) ? indices : [indices]
+  return { edges: list.map((edge: number) => ({ panel: name, edge })), flip, ruffle }
 }
+type Face = ReturnType<typeof iface>
+const stitch = (a: Face, b: Face, ratio: number = 1) => ({ a, b, ratio })
+const functions = {
+  ...curves,
+  panel,
+  iface,
+  stitch,
+  pattern: (panels: DraftPanel[], stitches: ReturnType<typeof stitch>[] = []) => ({ panels, stitches }),
+}
+export type ProgramHelpers = typeof functions
+
 const bytes = (s: string) => new TextEncoder().encode(s).length
 export async function runProgram(
   source: string,
@@ -150,53 +83,32 @@ export async function runProgram(
   if (bytes(source) > Math.min(maxBytes, 150000))
     throw new CodeError('Program exceeds the source byte limit. Shorten it', 1, 'read')
   const input = measures(body)
-  let line = 1
+  // A finished draft has no source location.
+  const line = 1
   try {
-    const program = read(source, timeout)
-    line = program.main
-    const runtime = Runtime.make({
-      typescript: true,
-      limits: { timeoutMs: Math.ceil(timeout), maxOutputBytes: maxBytes },
-      globals: () => ({
-        __body: input,
-        __set: set,
-        __roll: Host.fn(([name]) => {
-          if (typeof name !== 'string') throw Host.fail('Name', 'Pass a string name to dice')
-          return chance(seed, name)
-        }),
-      }),
-    })
-    const result = await runtime.execute(
-      prelude + program.source + '\n;return {draft:garment(__body,__dice,__set),' + program.fields + '}',
-    )
-    if (!result.ok) {
-      const { location, kind, message } = result.error
-      const own = [...message.matchAll(/<program>:(\d+):(\d+)/g)].find(
-        ([, l, c]) => Number(l) > 1 || Number(c) > prelude.length,
-      )
-      const at = own ? Number(own[1]) : location?.line
-      throw new CodeError(
-        message,
-        at && at <= source.split('\n').length ? at : line,
-        kind === 'TimeoutExceeded' ? 'endless' : 'run',
-      )
-    }
-    if (result.truncated || bytes(JSON.stringify(result.value) ?? '') > maxBytes)
-      throw new CodeError('Output exceeds the byte limit. Return fewer pieces or logs', line)
-    const {
-      draft,
-      meta = {},
-      options = {},
-    } = result.value as {
-      draft: { panels: { name: string }[]; stitches: unknown[] }
-      meta: Record<string, unknown>
-      options: Record<string, unknown>
-    }
+    const file = generatorOf(source, { timeout, most: maxBytes, functions })
+    const constants = await file.constants(['meta', 'options'])
+    let logs: string[] = []
+    const draft = (await file.make(input, (name) => chance(seed, name), {
+      settings: set,
+      log: (lines) => {
+        logs = [...lines]
+      },
+    })) as ReturnType<typeof functions.pattern>
+    // The generator limits each call separately. Keep the combined output limit too.
+    if (bytes(JSON.stringify({ ...constants, draft })) > maxBytes)
+      throw new CodeError('Output exceeds the byte limit. Return fewer pieces or smaller exports', line)
     if (!Array.isArray(draft?.panels) || !draft.panels.length || !Array.isArray(draft.stitches))
       throw new CodeError('Return pattern([panel(...)], [stitch(...)])', line)
-    for (const value of [meta, options])
+    const exported = (name: 'meta' | 'options') => {
+      const value = constants[name]
+      if (value === undefined) return {}
       if (!value || typeof value !== 'object' || Array.isArray(value))
-        throw new CodeError('Export meta and options as objects', line)
+        throw new CodeError('Export meta and options as objects', file.lineOf(name) ?? line)
+      return value as Record<string, unknown>
+    }
+    const meta = exported('meta')
+    const options = exported('options')
     if (draft.panels.length > 128) throw new CodeError('Return at most 128 panels', line)
     for (const p of draft.panels)
       if (!p || typeof p.name !== 'string' || !p.name) throw new CodeError('Give every panel a name', line)
@@ -254,9 +166,10 @@ export async function runProgram(
     }
     const check = checkPattern(pattern)
     if (!check.ok) throw new CodeError(check.errors.join('\n'), line)
-    return { pattern, meta, options, logs: [...(result.logs ?? [])] }
+    return { pattern, meta, options, logs }
   } catch (e) {
     if (e instanceof CodeError) throw e
+    if (e instanceof ScriptError) throw new CodeError(e.message, e.line ?? line, e.kind)
     throw new CodeError(String(e), line)
   }
 }

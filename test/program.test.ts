@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test'
 import { CodeError, runProgram } from '../src/program/index.js'
-import { checkPattern, toJson, triangulate } from '../src/index.js'
+import { chance, checkPattern, toJson, triangulate } from '../src/index.js'
 
 for (const name of ['cape', 'apron-dress', 'wrap-skirt']) {
   test('run ' + name + ' as TypeScript with injected tools', async () => {
@@ -21,6 +21,40 @@ test('exports and settings stay separate', async () => {
   expect(a.options.color).toBe('#694c93')
 })
 const wrap = (body: string) => 'export default function garment(body, dice, set) {\n' + body + '\n}'
+const triangle = "panel('p', [line([0,0],[1,0]), line([1,0],[0,1]), line([0,1],[0,0])])"
+
+test('named rolls use formcloth seeds and console lines come from one run', async () => {
+  const source = `export const options = { length: 0.6 }
+    console.log("draft")
+    export default function skirt(body, dice, set) {
+      options.length = 1
+      console.log(set.extra, set.length ?? "unset")
+      console.log(dice.between("hem", 0, 1), dice.chance("hem"))
+      return pattern([${triangle}])
+    }`
+  const roll = chance('linen', 'hem')
+  const result = await runProgram(source, {}, { seed: 'linen', set: { extra: 'silk' } })
+  expect(result.logs).toEqual(['draft', 'silk unset', `${roll} ${roll < 0.5}`])
+  expect(result.options).toEqual({ length: 0.6 })
+})
+
+test('safe regexes, string patterns and structuredClone are available', async () => {
+  const source = `export default () => {
+    const text = structuredClone('seam')
+    console.log(/ea/.test(text), text.match('e.')[0], text.search('a.'), [...text.matchAll('e.')].length)
+    return pattern([${triangle}])
+  }`
+  expect((await runProgram(source)).logs).toEqual(['true ea 2 1'])
+})
+
+test('malformed exported objects report their own line', async () => {
+  const source = wrap(`return pattern([${triangle}])`)
+  for (const name of ['meta', 'options']) {
+    const error = await runProgram(`\nexport const ${name} = []\n${source}`).catch((e) => e)
+    expect(error).toMatchObject({ line: 2, kind: 'run', message: 'Line 2: Export meta and options as objects' })
+  }
+})
+
 test('programs bound panel placement, wrap dimensions and seam allowances', async () => {
   const source = wrap("return pattern([panel('p',[line([0,0],[1,0]),line([1,0],[0,1]),line([0,1],[0,0])],set)])")
   const run = (set: Record<string, unknown>) => runProgram(source, {}, { set })
@@ -48,9 +82,10 @@ for (const [kind, body] of Object.entries({
   clock: 'return Date.now()',
   network: 'return fetch("url")',
   process: 'return process.env',
-  load: 'return import("Date")',
+  load: 'return import("node:fs")',
+  importedClock: 'return import("Date").then(d => d.default())',
   ambient: 'return globalThis',
-  regex: 'return /a+/',
+  slowRegex: 'return /(a+)+$/',
   random: 'return Math["random"]()',
   syntax: 'const = 2',
   runtime: 'throw new Error("oops")',
@@ -59,24 +94,29 @@ for (const [kind, body] of Object.entries({
     const e = await runProgram(wrap(body)).catch((e) => e)
     expect(e).toBeInstanceOf(CodeError)
     expect(e.line).toBe(2)
+    expect(e.message).toStartWith('Line 2: ')
+    expect(e.kind).toBe(kind === 'syntax' || kind === 'slowRegex' ? 'read' : 'run')
   })
 }
 test('timeout, byte caps and malformed program results', async () => {
   const timeout = await runProgram(wrap('while(true) {}'), {}, { timeout: 30 }).catch((e) => e)
-  expect(timeout.kind).toBe('endless')
-  await expect(runProgram(wrap('return "x".repeat(9000)'), {}, { maxBytes: 2000 })).rejects.toThrow('byte limit')
-  await expect(runProgram(wrap(''), {}, { maxBytes: 20 })).rejects.toThrow('source byte')
+  expect(timeout).toBeInstanceOf(CodeError)
+  expect(timeout).toMatchObject({ kind: 'endless', line: 1 })
+  await expect(runProgram(wrap('return "x".repeat(9000)'), {}, { maxBytes: 2000 })).rejects.toThrow(/Line 1: .*2 kB/)
+  const combined = `export const meta = { name: "x".repeat(900) }\n${wrap(`return pattern([${triangle}])`)}`
+  await expect(runProgram(combined, {}, { maxBytes: 1000 })).rejects.toThrow('Line 1: Output exceeds')
+  await expect(runProgram(wrap(''), {}, { maxBytes: 20 })).rejects.toThrow(/Line 1: .*source byte/)
   await expect(runProgram('const x = 1')).rejects.toThrow('export default')
   await expect(runProgram(wrap('return pattern([])'))).rejects.toThrow('Return pattern')
 })
 
 for (const method of ['match', 'search', 'matchAll'])
-  test('blocks implicit regex compilation via ' + method, async () => {
+  test('blocks slow string patterns via ' + method, async () => {
     const source = wrap(`return 'aaaa!'['${method}']('(a+)+$')`)
     const error = await runProgram(source).catch((e) => e)
     expect(error).toBeInstanceOf(CodeError)
     expect(error.line).toBe(2)
-    expect(error.message).toContain('indexOf, includes or slice')
+    expect(error.message).toContain('could take too long')
   })
 
 test('split and replacement methods treat strings literally', async () => {
@@ -87,17 +127,17 @@ test('split and replacement methods treat strings literally', async () => {
   await expect(runProgram(source)).rejects.toThrow('a+b+c a+b.c a+b+c')
 })
 
-test('only functions may return, including nested helpers', async () => {
+test('nested helpers can return and top-level results still go through pattern checks', async () => {
   const source = wrap('const a = function(){return 1}; const b = ()=>{return a()}; throw new Error("ran "+b())')
   await expect(runProgram(source)).rejects.toThrow('ran 1')
   const e = await runProgram(source + '\nif (true) {return {draft: {}, meta: {}, options: {}}}').catch((e) => e)
-  expect(e).toMatchObject({ kind: 'read', line: 4 })
-  expect(e.message).toContain('top-level return')
+  expect(e).toMatchObject({ kind: 'run', line: 1 })
+  expect(e.message).toContain('Return pattern')
 })
 
 test('global diagnostics skip comments, string literals and property names', async () => {
   const source = wrap('// Date\nconst options = {Date: "Date"}\nconst value = options.Date\nreturn Date.now()')
-  expect(await runProgram(source).catch((e) => e)).toMatchObject({ kind: 'read', line: 5 })
+  expect(await runProgram(source).catch((e) => e)).toMatchObject({ kind: 'run', line: 5 })
 })
 
 test('checks panel, edge and coordinate limits before computing lengths', async () => {

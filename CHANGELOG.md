@@ -8,8 +8,9 @@
 - Fixed open-path crossing detection and preserved defaults for explicitly undefined options and measurements.
 - Included cut miters in SVG and DXF sheet bounds and centered fallback labels on their panels.
 - Removed stray TypeScript compiler settings from the package manifest.
-- Blocked implicit regex compilation and top-level returns in garment programs. Global errors now use parser
-  locations. Panel and coordinate limits run before curve integration, which now uses relative tolerance.
+- Switched garment programs to madmanscript while keeping formcloth's seeded rolls. Default functions can
+  have any name, and safe regular expressions and more built-ins are available. Errors without a source location now report line 1.
+- Panel and coordinate limits run before curve integration, which now uses relative tolerance.
 - Validated JSON edge controls, wraps, stitch data and transforms. Normalized rotations and guarded invalid
   arcs, degenerate cuts, path queries, interface placement and zero-length stitch diagnostics.
 - Set a 0.04 m minimum for positive sleeve lengths, scaled bodices and mannequin sections, kept short tops

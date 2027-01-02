@@ -37,7 +37,7 @@ console.log(cloth.stats)
 ```
 
 The host supplies parsed objects, reads source text and saves outputs. The library has no file access. Only
-`formcloth/program` loads psychoscript. Only `formcloth/three` needs the optional Three.js peer.
+`formcloth/program` loads madmanscript. Only `formcloth/three` needs the optional Three.js peer.
 
 ## Garment text
 
@@ -153,21 +153,30 @@ console.log(result.meta, result.options, result.pattern, result.logs)
 ```
 
 See [cape](examples/programs/cape.garment.ts), [wrap skirt](examples/programs/wrap-skirt.garment.ts) and
-[apron dress](examples/programs/apron-dress.garment.ts). Export optional plain objects `meta` and `options` and
-a synchronous `export default function garment(body, dice, set)`. Each run receives fresh inputs. Read settings from
-`set` and choose defaults in the function. Injected helpers `line`, `quad`, `cubic`, `arc`, `panel`, `iface`,
-`stitch` and `pattern` construct plain data. Return `pattern(panels, stitches)`. The host restores classes and
-checks the pattern. Keep return statements inside functions. Imports, clocks, ambient randomness, regex literals and
-`match`, `matchAll` and `search` are unavailable. Use `indexOf`, `includes` or `slice` for text. For random choices,
-use `dice.pick(name, items)`, `dice.between(name, low, high)`, `dice.whole(name, low, high)` or
-`dice.chance(name, share)`. Each name has a stable draw from `chance(seed, name)`.
+[apron dress](examples/programs/apron-dress.garment.ts). Export a default function such as
+`export default function garment(body, dice, set)`. The name is up to you. Return `pattern(panels, stitches)`.
+The [helpers](examples/programs/helpers.d.ts) `line`, `quad`, `cubic`, `arc`, `panel`, `iface`, `stitch` and
+`pattern` construct plain data. Formcloth restores classes and checks the pattern.
 
-The defaults above limit VM execution in milliseconds and serialized output and logs in bytes. Source is limited
+You can also export plain objects `meta` and `options`. Formcloth passes `set` through unchanged, without checking
+it against `options` or filling in defaults. Choose defaults in the function, for example `set.length ?? options.length`.
+Madmanscript runs top-level code once to read the exports and again to make the pattern. Changes inside the
+function leave the returned `meta` and `options` unchanged. Only the second run's console lines appear in
+`result.logs`. Madmanscript truncates oversized logs.
+
+Programs have no external modules, files, network, clock or `Math.random`. Madmanscript checks regular expression
+literals and string patterns in `match`, `matchAll` and `search` and rejects expressions that could take too long.
+For random choices, use `dice.pick(name, items)`, `dice.between(name, low, high)`, `dice.whole(name, low, high)` or
+`dice.chance(name, share)`, where the share is 0.5 if you leave it out. Each name has a stable draw
+from formcloth's `chance(seed, name)`. For consistency across engines, madmanscript rounds the results of
+some math functions, including `Math.sin` and `Math.cos`.
+
+The defaults above limit each run in milliseconds and serialized output and logs in bytes. Source is limited
 to the smaller of maxBytes and 150,000 bytes. Return up to 128 panels with at most 512 edges and 20 m perimeter
 each. Keep edges under 12 m and total perimeter within 100 m. Coordinates, control points and radii must be
 within 100 m of zero, with each control polygon at most 60 m long.
 `CodeError` gives a one-based line and kind (read, run or endless).
-Errors without a VM location fall back to the function declaration. VM timeouts do not bound host geometry work
+Errors without a source location fall back to line 1. VM timeouts do not bound host geometry work
 or provide a process memory limit.
 
 ## Limits and checks
