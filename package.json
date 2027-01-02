@@ -77,6 +77,6 @@
     "three"
   ],
   "dependencies": {
-    "psychoscript": "^0.22.0"
+    "madmanscript": "^0.4.0"
   }
 }
