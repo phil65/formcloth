@@ -1,3 +1,4 @@
+import { version } from '../package.json'
 import type { AcpChat } from 'acp-web/ui'
 import type { BodyMeasures } from '../src/index.js'
 
@@ -128,7 +129,7 @@ export async function openChat(host: HTMLElement, desk: Desk, onClose?: () => vo
   const chat = mountAcpChat(host, {
     title: 'Garment agent',
     appName: 'formcloth Pattern studio',
-    clientInfo: { name: 'formcloth-studio', title: 'formcloth Pattern studio', version: '0.1.3' },
+    clientInfo: { name: 'formcloth-studio', title: 'formcloth Pattern studio', version },
     storageKey: 'formcloth:acp-web:v1',
     theme: 'light',
     closable: true,

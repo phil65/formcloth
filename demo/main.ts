@@ -1,3 +1,4 @@
+import { version } from '../package.json'
 import { parse } from 'yaml'
 import {
   Scene,
@@ -30,6 +31,8 @@ import { runProgram } from '../src/program/index.js'
 import { garmentObject, mannequinObject } from '../src/three/index.js'
 import { presets, programPresets } from './presets.js'
 import { openChat, type Desk, type StudioMode } from './chat.js'
+
+document.querySelector('#version')!.textContent = `v${version}`
 
 const el = (id: string) => document.getElementById(id)!
 const workspace = el('workspace')
