@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-02
+
+- The README says how to install the package.
+
 ## [0.1.0] - 2027-01-02
 
 The first version on npm.

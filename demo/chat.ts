@@ -124,7 +124,7 @@ export async function openChat(host: HTMLElement, desk: Desk, onClose?: () => vo
   const chat = mountAcpChat(host, {
     title: 'Garment agent',
     appName: 'formcloth Pattern studio',
-    clientInfo: { name: 'formcloth-studio', title: 'formcloth Pattern studio', version: '0.1.0' },
+    clientInfo: { name: 'formcloth-studio', title: 'formcloth Pattern studio', version: '0.1.1' },
     storageKey: 'formcloth:acp-web:v1',
     theme: 'light',
     closable: true,

@@ -1,10 +1,17 @@
 # formcloth
 
-Parametric sewing patterns and lightweight 3D cloth draping in TypeScript. Version 0.1.0, MIT.
+Parametric sewing patterns and lightweight 3D cloth draping in TypeScript. MIT.
 
 A sibling of formfolk, formhouse, formcad and formmotion. The component and interface model takes inspiration from
 ETH Zurich's [GarmentCode](https://github.com/maria-korosteleva/GarmentCode) (MIT). The drafts, procedural mannequin,
 meshing and solver are implemented here. No body assets or sibling packages are required.
+
+## Install
+
+```bash
+bun add formcloth        # or: npm install formcloth
+bun add three            # only for formcloth/three
+```
 
 ## Try it
 
