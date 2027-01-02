@@ -314,16 +314,36 @@ test('a wrap that tapers to almost nothing keeps its centre line finite at the h
   expect(() => triangulate(new Component([p]).assembly())).not.toThrow()
 })
 
-test('the cape program lies over the shoulders without torn edges', async () => {
+test('the cape program lies over the shoulders without torn edges, long or on a small body', async () => {
   const source = await Bun.file('examples/programs/cape.garment.ts').text()
-  const { pattern } = await runProgram(source, standardBody)
-  const { shoulderHeight, shoulders } = pattern.body
-  const cape = drape(pattern)
-  expect(stretch(cape)).toBeLessThan(3)
-  expect(cape.stats.maxStitchGap).toBeLessThan(0.001)
-  const points = cape.flat.map((_, i) => cape.positions.subarray(3 * i, 3 * i + 3))
-  expect(Math.max(...points.map(([, y]) => y!))).toBeGreaterThan(shoulderHeight)
-  // It covers both upper arms, which reach out further than the shoulders.
-  for (const side of [-1, 1])
-    expect(points.some(([x, y]) => side * x! > shoulders * 0.6 && y! > shoulderHeight - 0.15)).toBeTrue()
+  const small = Object.fromEntries(Object.entries(standardBody).map(([k, v]) => [k, v * 0.8]))
+  for (const [body, length, most] of [
+    [standardBody, 0.6, 3],
+    [standardBody, 0.9, 2.2],
+    [small, 0.6, 2.2],
+  ] as const) {
+    const { pattern } = await runProgram(source, body, { set: { length } })
+    const { shoulderHeight, shoulders } = pattern.body
+    const cape = drape(pattern)
+    expect(stretch(cape)).toBeLessThan(most)
+    expect(cape.stats.maxStitchGap).toBeLessThan(0.001)
+    const points = cape.flat.map((_, i) => cape.positions.subarray(3 * i, 3 * i + 3))
+    expect(Math.max(...points.map(([, y]) => y!))).toBeGreaterThan(shoulderHeight)
+    // It covers both upper arms, which reach out further than the shoulders.
+    for (const side of [-1, 1])
+      expect(points.some(([x, y]) => side * x! > shoulders * 0.6 && y! > shoulderHeight - 0.15)).toBeTrue()
+  }
+})
+
+test('only large cloth gets shorter time steps, and explicit iterations switch them off', () => {
+  const differs = (garment: Parameters<typeof buildGarment>[0]) => {
+    const pattern = buildGarment(garment)
+    const free = { frames: 3, pins: [] }
+    return !Bun.deepEquals(
+      drape(pattern, empty, free).positions,
+      drape(pattern, empty, { ...free, iterations: 6 }).positions,
+    )
+  }
+  for (const yaml of Object.values(presets)) expect(differs(parse(yaml))).toBeFalse()
+  expect(differs({ bottom: 'SkirtCircle', length: 1 })).toBeTrue()
 })

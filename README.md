@@ -139,6 +139,8 @@ XPBD uses damped gravity, distance constraints for stretch, opposite-vertex dist
 closure and spatially hashed triangle contacts. Defaults are 42 frames, 6 iterations, dt 1/75 s, gravity 9.81,
 stretch compliance 0.000002, bending compliance 0.002 and clearance 0.012 m. `pins` replaces automatic shoulder
 or upper-edge support with vertex indices. Use an empty list for free fall. The solver runs synchronously.
+Cloth with more area than about half the square of the body height, such as a long cape or a wide gown, gets two or more
+shorter time steps per frame, so its weight does not tear it. That takes longer. An explicit `iterations` keeps one step.
 
 The result includes flat points, panel vertex ranges, paired seam indices, and formfolk-compatible Part fields.
 Weights initially bind everything to joint zero. A host must fit skinning for animation. Stats report vertices,
