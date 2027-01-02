@@ -17,13 +17,16 @@ export interface Desk {
   views: readonly string[]
 }
 
-const PROGRAM_HELP = `Custom .garment.ts programs run in psychoscript (no imports, clock, regex or Math.random):
-- Optional: \`export const meta = { name: '...' }\` and \`export const options = { ... }\`
-- Required: \`export default function garment(body, dice, set) { return pattern(panels, stitches) }\`
-- Injected helpers: \`line(a, b)\`, \`quad(a, c, b)\`, \`cubic(a, c, d, b)\`, \`arc(center, r, startDeg, sweepDeg)\`,
+const PROGRAM_HELP = `Custom .garment.ts programs run in madmanscript. Keep everything in one file.
+- Export a default function with any name, e.g. \`export default function garment(body, dice, set) { return pattern(panels, stitches) }\`.
+- Optional plain objects include \`export const meta = { name: '...' }\` and \`export const options = { length: 0.6 }\`.
+  The studio passes an empty set. Choose defaults yourself, e.g. \`set.length ?? options.length\`.
+- External imports, files, network, clocks and Math.random are unavailable. Slow regular expressions are rejected.
+- These helpers make plain data. Use \`line(a, b)\`, \`quad(a, c, b)\`, \`cubic(a, c, d, b)\`, \`arc(center, r, startDeg, sweepDeg)\`,
   \`panel(name, edges, { translation, rotation, wrap, color, seamAllowance, label })\`,
   \`iface(panel, edgeIndices, flip?, ruffle?)\`, \`stitch(a, b, ratio?)\`, \`pattern(panels, stitches?)\`.
-- Lengths are in metres, y up, soles at 0, facing +z. Use \`dice.pick(name, list)\` / \`dice.between(name, a, b)\`.`
+- Lengths are in metres, y up, soles at 0, facing +z. Give each decision a stable name in \`dice.pick(name, list)\`,
+  \`dice.between(name, a, b)\`, \`dice.whole(name, a, b)\` or \`dice.chance(name, share)\`.`
 
 const PROMPT = (desk: Desk) => `You design parametric 2D sewing patterns and draped 3D garments in formcloth.
 Work like this: inspect the current state (get_garment), edit either the YAML design (set_garment) or write a custom
@@ -71,7 +74,7 @@ function tools(desk: Desk) {
     {
       name: 'set_program',
       description:
-        'Runs a custom .garment.ts program in the psychoscript sandbox, builds its 2D pattern and drapes it in 3D. Returns line-numbered errors or pattern and drape metrics.',
+        'Runs a custom .garment.ts program in madmanscript, builds its 2D pattern and drapes it in 3D. Returns line-numbered errors or pattern and drape metrics.',
       inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] },
       handler: ({ code }: Record<string, unknown>) => desk.writeProgram(String(code ?? '')),
     },
@@ -139,7 +142,7 @@ export async function openChat(host: HTMLElement, desk: Desk, onClose?: () => vo
       {
         name: 'program',
         title: 'Custom .garment.ts',
-        description: 'Write a custom psychoscript sewing pattern program',
+        description: 'Write a custom .garment.ts sewing pattern program',
         arguments: [{ name: 'idea', description: 'e.g. hooded cloak, asymmetric poncho, wrap skirt', required: true }],
         template:
           'Write a custom .garment.ts program for: {idea}. Run it with set_program, fix any errors, and inspect both pattern and front views with look.',
