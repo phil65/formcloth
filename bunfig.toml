@@ -1,5 +1,5 @@
 [install]
 # Supply chain: only versions published at least 12 hours ago (43200s).
 minimumReleaseAge = 43200
-# Our own package.
-minimumReleaseAgeExcludes = ["madmanscript"]
+# Our own: the waiting period protects nothing for them.
+minimumReleaseAgeExcludes = ["acp-web", "madmanscript"]

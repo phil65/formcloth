@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased
+## [Unreleased]
 
+## [0.1.0] - 2027-01-02
+
+The first version on npm.
+
+- Added parametric curves, darts, panels, interfaces, component assembly and measurement-based garment drafts.
+- Added a shared garment schema, diagnostics, seven YAML presets and three sandboxed TypeScript examples.
+- Added full-scale SVG pattern sheets, R12 DXF and JSON interchange.
+- Added a procedural mannequin, matched seam triangulation, XPBD draping and optional Three.js adapters.
+- Added the browser pattern studio, headless previews and Bun tests.
 - Added GitHub Pages studio build (`bun run site`), `.garment.ts` browser tab, DXF/JSON downloads, multi-angle camera buttons, CI/Pages workflows, and an `acp-web` AI Garment Assistant drawer with 3D/2D vision tools, `/` prompts and `@` resources.
 - Bounded program placement and seam allowances, rejected invalid JSON allowances and drape pins, and added
   diagnostics for oversized edges and mesh positions that overflow Float32.
@@ -18,11 +27,3 @@
 - Limited tiered skirt fullness and narrowed triangle searches during mesh generation. Corrected open-face
   contacts, shoulder pinning on small and external bodies and the mesh colour fallback.
 - Removed overlapping cut loops around darts, omitted duplicate cuts at zero allowance and rounded SVG notch centres.
-
-## 0.1.0
-
-- Added parametric curves, darts, panels, interfaces, component assembly and measurement-based garment drafts.
-- Added a shared garment schema, diagnostics, seven YAML presets and three sandboxed TypeScript examples.
-- Added full-scale SVG pattern sheets, R12 DXF and JSON interchange.
-- Added a procedural mannequin, matched seam triangulation, XPBD draping and optional Three.js adapters.
-- Added the browser pattern studio, headless previews and Bun tests.

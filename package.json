@@ -63,7 +63,7 @@
   "devDependencies": {
     "@types/bun": "^1.5.0",
     "@types/three": "^0.188.0",
-    "acp-web": "^0.27.0",
+    "acp-web": "^0.30.0",
     "playwright-core": "^1.66.1",
     "three": "^0.188.0",
     "yaml": "^2.9.1"

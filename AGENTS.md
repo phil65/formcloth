@@ -21,3 +21,8 @@ Formcloth turns measurements and a garment description into a pattern, then a st
   with a host loader. src/drape owns mannequin generation, meshing, contacts and XPBD.
 - Test geometry with simple numeric cases and check all presets in examples. For draping verify finite positions,
   triangle coverage, matching seams and visual fit. Small stitch gaps alone cannot establish fit.
+
+## Releases
+
+The version is in `package.json`. A pushed tag `vX.Y.Z` publishes to npm through Trusted Publishing (the `release` job in
+`ci.yml`) and makes a GitHub release. `[Unreleased]` in `CHANGELOG.md` gets the version and the date in the commit that bumps it.
