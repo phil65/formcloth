@@ -143,7 +143,6 @@ function stepsPerFrame({ index, flat }: ClothMesh, height: number) {
 export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions = {}): DrapedMesh {
   const start = performance.now()
   const {
-    frames = 42,
     iterations = 6,
     dt = 1 / 75,
     gravity = 9.81,
@@ -154,7 +153,7 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
   const stretchAlpha = stretch / dt ** 2,
     bendAlpha = bending / dt ** 2
   if (
-    ![frames, iterations].every((n) => Number.isInteger(n) && n > 0) ||
+    ![options.frames ?? 1, iterations].every((n) => Number.isInteger(n) && n > 0) ||
     !(dt > 0 && dt <= 0.1) ||
     ![gravity, stretch, bending, clearance, stretchAlpha, bendAlpha].every((n) => Number.isFinite(n) && n >= 0) ||
     clearance > 0.1
@@ -170,6 +169,8 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
   const inverse = new Float64Array(p.length).fill(1)
   const gap = (a: number, b: number) => Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!)
   const perFrame = options.iterations === undefined ? stepsPerFrame(mesh, pattern.body.height) : 1
+  // Large cloth falls further before it hangs still
+  const frames = options.frames ?? (perFrame > 1 ? 84 : 42)
   const links = constraints(mesh, stretchAlpha * perFrame ** 2, bendAlpha * perFrame ** 2)
   const seams = mesh.stitches.map(([i, j]) => ({
     a: 3 * i,

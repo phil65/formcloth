@@ -140,7 +140,8 @@ closure and spatially hashed triangle contacts. Defaults are 42 frames, 6 iterat
 stretch compliance 0.000002, bending compliance 0.002 and clearance 0.012 m. `pins` replaces automatic shoulder
 or upper-edge support with vertex indices. Use an empty list for free fall. The solver runs synchronously.
 Cloth with more area than about half the square of the body height, such as a long cape or a wide gown, gets two or more
-shorter time steps per frame, so its weight does not tear it. That takes longer. An explicit `iterations` keeps one step.
+shorter time steps per frame, so its weight does not tear it, and 84 frames, as it falls further before it hangs still.
+That takes longer. An explicit `iterations` keeps one step and 42 frames.
 
 The result includes flat points, panel vertex ranges, paired seam indices, and formfolk-compatible Part fields.
 Weights initially bind everything to joint zero. A host must fit skinning for animation. Stats report vertices,

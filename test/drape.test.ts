@@ -329,6 +329,8 @@ test('the cape program lies over the shoulders without torn edges, long or on a 
     expect(cape.stats.maxStitchGap).toBeLessThan(0.001)
     const points = cape.flat.map((_, i) => cape.positions.subarray(3 * i, 3 * i + 3))
     expect(Math.max(...points.map(([, y]) => y!))).toBeGreaterThan(shoulderHeight)
+    // The long one hangs down and no longer flies out at the hem.
+    if (length > 0.8) expect(Math.max(...points.map(([x, , z]) => Math.hypot(x!, z!)))).toBeLessThan(0.75)
     // It covers both upper arms, which reach out further than the shoulders.
     for (const side of [-1, 1])
       expect(points.some(([x, y]) => side * x! > shoulders * 0.6 && y! > shoulderHeight - 0.15)).toBeTrue()

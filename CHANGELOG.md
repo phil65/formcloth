@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-- Large cloth no longer tears under its own weight: `drape` gives it two or more shorter time steps per frame, depending on its area and the height of the body. A 0.9 m cape, a cape on a small body and wide long gowns hang properly now. They take about twice as long. Smaller garments come out as before, and an explicit `iterations` keeps one step.
+## [0.1.3] - 2027-01-02
+
+- Large cloth no longer tears under its own weight: `drape` gives it two or more shorter time steps per frame, depending on its area and the height of the body, and 84 frames instead of 42 to come to rest. A 0.9 m cape, a cape on a small body and wide long gowns hang properly now. They take about four times as long. Smaller garments come out as before, and an explicit `iterations` keeps one step and 42 frames.
 
 ## [0.1.2] - 2027-01-02
 
