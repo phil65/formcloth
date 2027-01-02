@@ -35,7 +35,7 @@ export interface DrapedMesh extends ClothMesh {
 }
 
 function normals(p: Float32Array, index: Uint32Array) {
-  const result = new Float32Array(p.length)
+  const result = new Float64Array(p.length)
   for (let k = 0; k < index.length; k += 3) {
     const a = index[k]! * 3,
       b = index[k + 1]! * 3,
@@ -51,7 +51,7 @@ function normals(p: Float32Array, index: Uint32Array) {
     const l = Math.hypot(result[i]!, result[i + 1]!, result[i + 2]!) || 1
     for (let j = 0; j < 3; j++) result[i + j] = result[i + j]! / l
   }
-  return result
+  return Float32Array.from(result)
 }
 interface Constraint {
   a: number
@@ -81,6 +81,51 @@ function constraints({ index, flat }: ClothMesh, stretch: number, bend: number) 
   return links
 }
 
+/** Keep only automatic supports that the sewn cloth can reach together. */
+function releaseTornPins({ flat, stitches, ranges }: ClothMesh, p: Float64Array, inverse: Float64Array) {
+  const gap = (i: number, j: number) =>
+    Math.hypot(p[3 * i]! - p[3 * j]!, p[3 * i + 1]! - p[3 * j + 1]!, p[3 * i + 2]! - p[3 * j + 2]!)
+  const groups = new Map<number, number[]>()
+  for (const pair of stitches) {
+    const [a, b] = pair.map((i) => groups.get(i) ?? [i]) as [number[], number[]]
+    if (a === b) continue
+    const all = a.concat(b)
+    for (const i of all) groups.set(i, all)
+  }
+  const pinned = (i: number) => !inverse[3 * i]
+  const torn: number[][] = []
+  // All vertices of a seam end up at one point, so one support is enough.
+  for (const group of new Set(groups.values())) {
+    const anchor = Math.min(...group.filter(pinned))
+    const away = group.filter((i) => pinned(i) && gap(i, anchor) > 1e-6)
+    for (const i of away) inverse[3 * i] = 1
+    if (away.length) torn.push(group)
+  }
+  // Once such a seam closes, pins on its two sides can be much further apart than the cloth between them.
+  // The one nearer to the seam goes, so that a front and a back each stay up at their middle.
+  const pins = ranges.map(({ start, end }) => {
+    const list: number[] = []
+    for (let i = start; i < end; i++) if (pinned(i)) list.push(i)
+    return list
+  })
+  const reach = (from: number) =>
+    pins[ranges.findIndex(({ end }) => from < end)]!
+      // Placement alone may stretch a panel. Only what the seam adds counts.
+      .map((i) => ({ i, length: Math.max(distance(flat[i]!, flat[from]!), gap(i, from)) }))
+      .sort((a, b) => a.length - b.length)
+  for (const group of torn) {
+    const sides = group.map(reach)
+    for (const [k, side] of sides.entries()) {
+      const others = sides.slice(k + 1).flat()
+      for (const a of side)
+        for (const b of others)
+          // A pin only goes while the other one holds, so something always stays up.
+          if (pinned(a.i) && pinned(b.i) && gap(a.i, b.i) > 1.25 * (a.length + b.length))
+            inverse[3 * (a.length < b.length ? a.i : b.i)] = 1
+    }
+  }
+}
+
 export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions = {}): DrapedMesh {
   const start = performance.now()
   const {
@@ -92,10 +137,12 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
     bending = 0.002,
     clearance = 0.012,
   } = options
+  const stretchAlpha = stretch / dt ** 2,
+    bendAlpha = bending / dt ** 2
   if (
     ![frames, iterations].every((n) => Number.isInteger(n) && n > 0) ||
     !(dt > 0 && dt <= 0.1) ||
-    ![gravity, stretch, bending, clearance].every((n) => Number.isFinite(n) && n >= 0) ||
+    ![gravity, stretch, bending, clearance, stretchAlpha, bendAlpha].every((n) => Number.isFinite(n) && n >= 0) ||
     clearance > 0.1
   )
     throw new Error(
@@ -108,7 +155,7 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
     prev = p.slice()
   const inverse = new Float64Array(p.length).fill(1)
   const gap = (a: number, b: number) => Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!)
-  const links = constraints(mesh, stretch / dt ** 2, bending / dt ** 2)
+  const links = constraints(mesh, stretchAlpha, bendAlpha)
   const seams = mesh.stitches.map(([i, j]) => ({
     a: 3 * i,
     b: 3 * j,
@@ -137,9 +184,7 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
         if (!body && p[k + 1]! > pattern.body.shoulderHeight - 0.01 && Math.abs(p[k + 2]!) < 0.04) p[k + 2] = 0
       }
     }
-    // Separated seam partners cannot both stay pinned at their original depths.
-    if (body)
-      for (const { a, b, rest } of seams) if (!inverse[a] && !inverse[b] && rest > 1e-6) inverse[Math.max(a, b)] = 1
+    releaseTornPins(mesh, p, inverse)
   }
   function solve(c: Constraint, factor = 1) {
     const { a, b, alpha } = c,
@@ -207,9 +252,12 @@ export function drape(pattern: Pattern, body?: BodyMesh, options: DrapeOptions =
   for (let pass = 0; pass < 5; pass++) {
     if (pass < 3) resolveFaces()
     for (let i = 0; i < p.length; i += 3) if (inverse[i] && contact(p, i)) collisions++
+    for (const c of seams) c.lambda = 0
     for (const c of seams) solve(c, 0)
   }
   positions.set(p)
+  if (!positions.every(Number.isFinite))
+    throw new Error('Drape positions overflowed Float32. Reduce gravity, dt or panel offsets')
   const weights = new Uint8Array(flat.length * 4)
   for (let i = 0; i < weights.length; i += 4) weights[i] = 255
   const gaps = seams.map(({ a, b }) => gap(a, b))

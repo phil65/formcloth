@@ -35,12 +35,13 @@ export class Component {
   }
   mirror() {
     for (const p of this.panels) {
-      p.translation[0] *= -1
+      p.translation = [-p.translation[0], p.translation[1], p.translation[2]]
       p.outline = p.outline.mirror()
       p.pivot = [-p.pivot[0], p.pivot[1]]
+      p.grainline = 180 - p.grainline
       const [x, y, z, w] = quaternion(p.rotation)
       p.rotation = [x, -y, -z, w]
-      if (p.wrap) p.wrap = { ...p.wrap, angle: -p.wrap.angle, leg: -(p.wrap.leg ?? 0) }
+      if (p.wrap) p.wrap = { ...p.wrap, angle: -p.wrap.angle, ...(p.wrap.leg !== undefined && { leg: -p.wrap.leg }) }
     }
     return this
   }

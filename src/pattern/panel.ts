@@ -100,7 +100,8 @@ export class Panel {
     if (w) {
       const h = w.arcRadius === undefined ? -y : Math.hypot(x, y - w.arcRadius) - w.arcRadius
       const t = Math.max(0, Math.min(1, h / w.length))
-      const lerp = ([a, b]: Point) => a + (b - a) * t
+      // At the hem a + (b - a) can round a tiny width to zero.
+      const lerp = ([a, b]: Point) => (t === 1 ? b : a + (b - a) * t)
       const fraction =
         w.arcRadius === undefined ? x / lerp(w.widths) : (Math.atan2(x, w.arcRadius - y) * w.arcRadius) / w.widths[0]
       const angle = w.angle + fraction * w.span
@@ -109,7 +110,7 @@ export class Panel {
       z = (Math.cos(angle) * radius) / (w.aspect ?? 1)
       y = -h
       if (w.shoulder) {
-        const lift = Math.max(0, 1 - h / w.shoulder)
+        const lift = Math.max(0, Math.min(1, 1 - h / w.shoulder))
         const front = Math.cos(w.angle)
         x = x * (1 - lift) + front * point[0] * lift
         z =
@@ -117,7 +118,7 @@ export class Panel {
         y += 0.029 * lift
       }
       if (w.leg && w.rise) {
-        const f = Math.max(0, 1 - h / w.rise)
+        const f = Math.max(0, Math.min(1, 1 - h / w.rise))
         const side = Math.sign(w.leg),
           front = Math.cos(w.angle)
         const thigh = x + w.leg

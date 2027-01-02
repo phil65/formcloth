@@ -1,4 +1,14 @@
-import { Component, Panel, Interface, edgeOf, type Pattern, type PanelOptions, type EdgeRef } from '../pattern/index.js'
+import { positive, record, validWrap, vector, WRAP_RULE } from '../format/wrap.js'
+import {
+  Component,
+  Panel,
+  Interface,
+  edgeOf,
+  type Pattern,
+  type PanelOptions,
+  type EdgeRef,
+  type Rotation,
+} from '../pattern/index.js'
 
 export function toJson(pattern: Pattern) {
   return JSON.stringify(pattern)
@@ -6,9 +16,6 @@ export function toJson(pattern: Pattern) {
 
 type DataPanel = PanelOptions & { name: string; outline: { edges: Parameters<typeof edgeOf>[0][] } }
 type Face = { edges: EdgeRef[]; ruffle: number; flip: boolean }
-const record = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v)
-const vector = (v: unknown, n: number) => Array.isArray(v) && v.length === n && Array.from(v).every(Number.isFinite)
-const positive = (v: number) => Number.isFinite(v) && v > 0
 function validEdge(e: Parameters<typeof edgeOf>[0]) {
   if (!record(e)) return false
   switch (e.kind) {
@@ -42,7 +49,11 @@ function face(f: Face) {
       (r.reverse !== undefined && typeof r.reverse !== 'boolean')
     )
       throw new Error('Use a panel name, zero-based edge index and optional boolean reverse')
-  return new Interface(f.edges, f.ruffle, f.flip)
+  return new Interface(
+    f.edges.map((r) => ({ ...r })),
+    f.ruffle,
+    f.flip,
+  )
 }
 export function fromJson(input: unknown): Pattern {
   const value = typeof input === 'string' ? JSON.parse(input) : input
@@ -75,21 +86,7 @@ export function fromJson(input: unknown): Pattern {
     } = p
     if (!Array.isArray(p.outline?.edges) || !p.outline.edges.length)
       throw new Error('Give each panel a nonempty outline.edges array')
-    if (
-      wrap !== undefined &&
-      (!record(wrap) ||
-        !vector(wrap.widths, 2) ||
-        !wrap.widths.every(positive) ||
-        !vector(wrap.radii, 2) ||
-        !positive(wrap.length) ||
-        !Number.isFinite(wrap.angle) ||
-        !Number.isFinite(wrap.span) ||
-        (wrap.aspect !== undefined && !positive(wrap.aspect)) ||
-        [wrap.arcRadius, wrap.leg, wrap.rise, wrap.shoulder].some((v) => v !== undefined && !Number.isFinite(v)))
-    )
-      throw new Error(
-        'Use finite wrap widths and radii pairs, span, angle and offsets with positive widths, length and aspect',
-      )
+    if (wrap !== undefined && !validWrap(wrap)) throw new Error(WRAP_RULE)
     if (vector(rotation, 4) && !rotation.some(Boolean)) throw new Error('Use a nonzero quaternion')
     if (!Number.isFinite(seamAllowance) || seamAllowance < 0)
       throw new Error('Use a finite nonnegative seamAllowance in metres')
@@ -109,14 +106,14 @@ export function fromJson(input: unknown): Pattern {
         )
     c.subs.push(
       new Panel(key, p.outline.edges.map(edgeOf), {
-        pivot,
-        translation,
-        rotation,
+        pivot: [...pivot],
+        translation: [...translation],
+        rotation: [...rotation] as Rotation,
         label,
         seamAllowance,
         grainline,
         color,
-        wrap,
+        wrap: wrap ? { ...wrap, widths: [...wrap.widths], radii: [...wrap.radii] } : undefined,
       }),
     )
   }
@@ -125,5 +122,5 @@ export function fromJson(input: unknown): Pattern {
       throw new Error('Use a stitch with faces a and b and an optional positive ratio')
     c.sew(face(s.a), face(s.b), s.ratio)
   }
-  return c.assembly(body, meta)
+  return c.assembly(body, structuredClone(meta))
 }

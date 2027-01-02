@@ -42,6 +42,20 @@ ${desk.guide}
 ## Custom programs
 ${PROGRAM_HELP}`
 
+const BODY_KEYS = [
+  'height',
+  'chest',
+  'underbust',
+  'waist',
+  'hip',
+  'shoulders',
+  'arm',
+  'inseam',
+  'thigh',
+  'upperArm',
+  'neck',
+] as const
+
 function tools(desk: Desk) {
   const image = async (view: string) => {
     const url = await desk.picture(view)
@@ -80,24 +94,14 @@ function tools(desk: Desk) {
     },
     {
       name: 'set_body',
-      description:
-        'Updates mannequin body measurements in metres (height, chest, underbust, waist, hip, shoulders, arm, inseam, thigh, upperArm, neck) and re-drapes.',
+      description: `Updates mannequin body measurements in metres (${BODY_KEYS.join(', ')}) and re-drapes.`,
       inputSchema: {
         type: 'object',
-        properties: {
-          height: { type: 'number' },
-          chest: { type: 'number' },
-          underbust: { type: 'number' },
-          waist: { type: 'number' },
-          hip: { type: 'number' },
-          shoulders: { type: 'number' },
-          arm: { type: 'number' },
-          inseam: { type: 'number' },
-        },
+        properties: Object.fromEntries(BODY_KEYS.map((k) => [k, { type: 'number' }])),
       },
       handler: (args: Record<string, unknown>) => {
         const patch: Partial<BodyMeasures> = {}
-        for (const k of ['height', 'chest', 'underbust', 'waist', 'hip', 'shoulders', 'arm', 'inseam'] as const) {
+        for (const k of BODY_KEYS) {
           if (typeof args[k] === 'number' && Number.isFinite(args[k])) patch[k] = args[k]
         }
         return desk.setBody(patch)

@@ -236,13 +236,13 @@ export const arc = (center: Point, radius: number, angle: number, sweep: number)
 export function edgeOf(e: LineEdge | QuadBezierEdge | CubicBezierEdge | ArcEdge): Edge {
   switch (e.kind) {
     case 'line':
-      return line(e.a, e.b)
+      return line([...e.a], [...e.b])
     case 'quad':
-      return quad(e.a, e.c, e.b)
+      return quad([...e.a], [...e.c], [...e.b])
     case 'cubic':
-      return cubic(e.a, e.c, e.d, e.b)
+      return cubic([...e.a], [...e.c], [...e.d], [...e.b])
     case 'arc':
-      return arc(e.center, e.radius, e.angle, e.sweep)
+      return arc([...e.center], e.radius, e.angle, e.sweep)
     default:
       throw new Error('Use line, quad, cubic or arc')
   }

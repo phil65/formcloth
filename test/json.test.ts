@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { fromJson, line } from '../src/index.js'
+import { checkPattern, Component, fromJson, line, Panel, toJson, type Wrap } from '../src/index.js'
 
 const edge = line([0, 0], [1, 0])
 const draft = (options: object = {}, edges: unknown = [edge]) => ({
@@ -70,9 +70,66 @@ test('JSON reader validates rotation and wrap dimensions before placement', () =
       { span: Infinity },
       { leg: '1' },
       { rise: null },
+      { rise: -0.1 },
       { arcRadius: NaN },
       { shoulder: [] },
+      { shoulder: -0.05 },
     ].map((o) => ({ ...w, ...o })),
   ])
     expect(() => fromJson(draft({ wrap }))).toThrow('wrap')
+  expect(fromJson(draft({ wrap: { ...w, shoulder: 0, rise: 0 } })).panels.p!.wrap!.shoulder).toBe(0)
+})
+
+test('fromJson clones object inputs instead of aliasing caller data', () => {
+  const raw = {
+    panels: {
+      p: {
+        name: 'p',
+        pivot: [0, 0],
+        translation: [0, 1, 0],
+        rotation: [0, 0, 0],
+        wrap: { widths: [1, 2], radii: [1, 2], span: 1, angle: 0, length: 1 },
+        outline: {
+          edges: [
+            { kind: 'line', a: [0, 0], b: [1, 0] },
+            { kind: 'line', a: [1, 0], b: [0, 1] },
+            { kind: 'line', a: [0, 1], b: [0, 0] },
+          ],
+        },
+      },
+    },
+    stitches: [{ a: { edges: [{ panel: 'p', edge: 0 }] }, b: { edges: [{ panel: 'p', edge: 1 }] } }],
+    meta: { tag: 'v1', garment: { top: 'Shirt' } },
+  }
+  const restored = fromJson(raw)
+  restored.panels.p!.translation[0] = 99
+  restored.panels.p!.pivot[0] = 42
+  restored.panels.p!.wrap!.widths[0] = 77
+  restored.stitches[0]!.a.edges[0]!.edge = 9
+  restored.meta.tag = 'changed'
+  ;(restored.meta.garment as { top: string }).top = 'Tee'
+  expect(raw.panels.p.translation[0]).toBe(0)
+  expect(raw.panels.p.pivot[0]).toBe(0)
+  expect(raw.panels.p.wrap.widths[0]).toBe(1)
+  expect(raw.stitches[0]!.a.edges[0]!.edge).toBe(0)
+  expect(raw.meta).toEqual({ tag: 'v1', garment: { top: 'Shirt' } })
+})
+
+test('checkPattern refuses the wraps that the JSON reader refuses', () => {
+  const square = [line([0, 0], [1, 0]), line([1, 0], [1, 1]), line([1, 1], [0, 1]), line([0, 1], [0, 0])]
+  const w: Wrap = { widths: [1, 2], radii: [1, 2], span: 1, angle: 0, length: 1 }
+  const wraps: Partial<Wrap>[] = [
+    { shoulder: -0.1 },
+    { rise: -0.1 },
+    { widths: [1, -1] },
+    { length: -1 },
+    { aspect: -1 },
+  ]
+  for (const o of wraps) {
+    const pattern = new Component([new Panel('p', square, { translation: [0, 3, 0], wrap: { ...w, ...o } })]).assembly()
+    expect(checkPattern(pattern).errors.join()).toContain('p has an invalid wrap')
+    expect(() => fromJson(toJson(pattern))).toThrow('wrap')
+  }
+  const fine = new Component([new Panel('p', square, { translation: [0, 3, 0], wrap: w })]).assembly()
+  expect(checkPattern(fine).ok).toBeTrue()
 })
