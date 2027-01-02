@@ -15,11 +15,26 @@ import {
   standardBody,
   sub,
   cross,
+  distance,
   type BodyMesh,
+  type ClothMesh,
+  type Wrap,
 } from '../src/index.js'
 import { garmentObject, mannequinObject } from '../src/three/index.js'
 import { presets } from '../demo/presets.js'
 
+/** The most any mesh edge is stretched, relative to its length in the flat pattern. */
+function stretch({ index, positions: p, flat }: ClothMesh) {
+  let most = 0
+  for (let k = 0; k < index.length; k += 3)
+    for (let j = 0; j < 3; j++) {
+      const a = index[k + j]!,
+        b = index[k + ((j + 1) % 3)]!
+      const length = Math.hypot(...[0, 1, 2].map((n) => p[3 * a + n]! - p[3 * b + n]!))
+      most = Math.max(most, length / distance(flat[a]!, flat[b]!))
+    }
+  return most
+}
 const empty: BodyMesh = { positions: new Float32Array(), index: new Uint32Array() }
 test('triangulation rejects finite coordinates that overflow Float32 positions', () => {
   const p = buildGarment({ waistband: 'StraightWB' })
@@ -201,9 +216,50 @@ test('default mannequin releases separated pinned top seams so flat panels close
     .sew(iface(front, 1), iface(back, 3, true))
     .sew(iface(front, 3), iface(back, 1, true))
     .assembly()
-  const result = drape(pattern)
+  for (const skin of [undefined, mannequin(pattern.body)]) {
+    const result = drape(pattern, skin)
+    expect(result.stats.maxStitchGap).toBeLessThan(0.001)
+    // Closing by tearing the edges beside the seam is no fit.
+    expect(stretch(result)).toBeLessThan(2.2)
+    // Both pieces stay up at their middle.
+    for (const { start } of result.ranges) {
+      const middle = start + result.flat.slice(start).findIndex(([x, y]) => Math.abs(x - 0.2) < 1e-6 && y === 0)
+      expect(result.positions[3 * middle + 1]!).toBeCloseTo(1.1)
+    }
+  }
+})
+
+test('pieces that meet at one corner keep supports the cloth can reach together', () => {
+  const square = (name: string, z: number) =>
+    new Panel(
+      name,
+      [line([0, 0], [0.1, 0]), line([0.1, 0], [0.1, -0.1]), line([0.1, -0.1], [0, -0.1]), line([0, -0.1], [0, 0])],
+      { translation: [0.3, 1, z] },
+    )
+  const [a, b, c] = [square('a', 0), square('b', 0.1), square('c', 0.2)]
+  const pattern = new Component([a, b, c]).sew(iface(a, 3), iface(b, 3)).sew(iface(b, 0), iface(c, 0)).assembly()
+  const result = drape(pattern, empty)
   expect(result.stats.maxStitchGap).toBeLessThan(0.001)
-  expect(result.stats.meanStitchGap).toBeLessThan(0.001)
+  expect(stretch(result)).toBeLessThan(2.5)
+  expect(Math.max(...result.positions.filter((_, i) => i % 3 === 1))).toBeCloseTo(1)
+})
+
+test('pieces too far apart to share supports still hang from one of them', () => {
+  const edges = [
+    line([0, 0], [0.4, 0]),
+    line([0.4, 0], [0.4, -0.3]),
+    line([0.4, -0.3], [0, -0.3]),
+    line([0, -0.3], [0, 0]),
+  ]
+  const front = new Panel('front', edges, { translation: [-0.2, 1.1, 0.5] })
+  const back = new Panel('back', edges, { translation: [0.2, 1.1, -0.5], rotation: [0, 180, 0] })
+  const pattern = new Component([front, back])
+    .sew(iface(front, 1), iface(back, 3, true))
+    .sew(iface(front, 3), iface(back, 1, true))
+    .assembly()
+  const { stats, positions } = drape(pattern, empty)
+  expect(stats.maxStitchGap).toBeLessThan(0.001)
+  expect(Math.max(...positions.filter((_, i) => i % 3 === 1))).toBeCloseTo(1.1)
 })
 
 test('drape rejects overflowing XPBD compliance and Float32 gravity overflow', () => {
@@ -218,4 +274,41 @@ test('triangulate rejects empty stitch interfaces with a clear error', () => {
   const p = new Panel('a', [line([0, 0], [1, 0]), line([1, 0], [1, 1]), line([1, 1], [0, 1]), line([0, 1], [0, 0])])
   const pattern = new Component([p]).sew(iface(p, []), iface(p, 0)).assembly()
   expect(() => triangulate(pattern)).toThrow('nonempty stitch')
+})
+
+test('interior points keep exactly the clearance distance at its limit', () => {
+  const edges = [
+    line([0, 0], [0.185, 0]),
+    line([0.185, 0], [0.185, 1.0923]),
+    line([0.185, 1.0923], [0, 1.0923]),
+    line([0, 1.0923], [0, 0]),
+  ]
+  expect(triangulate(new Component([new Panel('a', edges)]).assembly(), 0.1).flat.length).toBe(35)
+})
+
+test('a body far outside the countable grid still makes contact instead of hanging', () => {
+  const contact = collider(
+    { positions: new Float32Array([1e15, 0, 0, 1e15, 1, 0, 1e15, 0, 1]), index: new Uint32Array([0, 1, 2]) },
+    0.01,
+  )
+  const point = new Float64Array([Math.fround(1e15), 0.2, 0.2])
+  expect(contact(point, 0)).toBeTrue()
+  expect(contact(new Float64Array([0, 0.2, 0.2]), 0)).toBeFalse()
+})
+
+test('normals stay unit length when face products overflow Float32', () => {
+  const edges = [line([0, 0], [1, 0]), line([1, 0], [1, 1]), line([1, 1], [0, 1]), line([0, 1], [0, 0])]
+  const pattern = new Component([new Panel('a', edges)]).assembly()
+  const pins = [...triangulate(pattern, 2).flat.entries()].filter(([, [, y]]) => y === 1).map(([i]) => i)
+  const options = { step: 2, frames: 1, iterations: 1, dt: 0.1, gravity: 2e40, stretch: 1, bending: 1, pins }
+  const { normals } = drape(pattern, empty, options)
+  for (let i = 0; i < normals.length; i += 3)
+    expect(Math.hypot(normals[i]!, normals[i + 1]!, normals[i + 2]!)).toBeCloseTo(1)
+})
+
+test('a wrap that tapers to almost nothing keeps its centre line finite at the hem', () => {
+  const wrap = { widths: [0.15, 1e-20], radii: [0.1, 0.1], length: 0.1, span: 1, angle: 0 } as Wrap
+  const p = new Panel('a', [line([0, 0], [0.15, 0]), quad([0.15, 0], [0.075, -0.2], [0, 0])], { wrap })
+  expect(p.position([0.075, -0.1]).every(Number.isFinite)).toBeTrue()
+  expect(() => triangulate(new Component([p]).assembly())).not.toThrow()
 })

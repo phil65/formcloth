@@ -63,7 +63,9 @@ function surface(p: Float32Array, index: Uint32Array, group: number[], margin: n
     const hi = high(0),
       hj = high(1),
       hk = high(2)
-    if ((hi - low(0) + 1) * (hj - low(1) + 1) * (hk - low(2) + 1) > 25000) {
+    // Far from the origin a cell index has no next integer to step to.
+    const countable = [low(0), low(1), low(2), hi, hj, hk].every(Number.isSafeInteger)
+    if (!countable || (hi - low(0) + 1) * (hj - low(1) + 1) * (hk - low(2) + 1) > 25000) {
       faces.push(i)
       continue
     }

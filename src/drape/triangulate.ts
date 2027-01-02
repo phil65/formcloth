@@ -176,8 +176,7 @@ function fill(pts: Point[], step: number) {
     ring.splice(k, 1)
   }
   let row = 0
-  const clearance = step * 0.68,
-    clearance2 = clearance * clearance
+  const clearance = step * 0.68
   for (let y = bottom + step * 0.8; y < top; y += step * 0.866) {
     // Track only triangles straddling this scanline along with their x spans.
     const active: { k: number; minX: number; maxX: number }[] = []
@@ -200,7 +199,7 @@ function fill(pts: Point[], step: number) {
       let close = false
       for (const v of nearby) {
         const dx = v[0] - x
-        if (Math.abs(dx) < clearance && dx * dx + (v[1] - y) ** 2 < clearance2) {
+        if (Math.abs(dx) < clearance && Math.hypot(dx, v[1] - y) < clearance) {
           close = true
           break
         }

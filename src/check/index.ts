@@ -1,5 +1,6 @@
 import { ArcEdge, type Pattern } from '../pattern/index.js'
 import type { Check } from '../format/shapes.js'
+import { validWrap, WRAP_RULE } from '../format/wrap.js'
 
 export function checkPattern({ panels, stitches }: Pattern): Check {
   const errors: string[] = [],
@@ -33,6 +34,10 @@ export function checkPattern({ panels, stitches }: Pattern): Check {
     if (p.area() < 1e-8) errors.push(`${name} has no area. Draw a wider loop`)
     if (!(p.seamAllowance >= 0 && Number.isFinite(p.seamAllowance)))
       errors.push(`${name} has invalid allowance. Set seamAllowance to 0.01`)
+    if (p.wrap && !validWrap(p.wrap)) {
+      errors.push(`${name} has an invalid wrap. ${WRAP_RULE}`)
+      continue
+    }
     let low = Infinity
     for (const pt of p.outline.linearize(0.01)) {
       const world = p.position(pt)

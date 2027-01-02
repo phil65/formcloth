@@ -282,10 +282,10 @@ const desk: Desk = {
     try {
       measures(next)
     } catch (e) {
+      // Nothing changed, so a program still running stays current and the summary keeps describing what is shown.
       const message = e instanceof Error ? e.message : String(e)
       el('notice').textContent = message
-      lastSummary = `Error: ${message}`
-      return lastSummary
+      return `Error: ${message}`
     }
     Object.assign(body, next)
     sliders()

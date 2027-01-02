@@ -2,7 +2,8 @@ import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { parse } from 'yaml'
 import page from '../demo/index.html'
-import { presets } from '../demo/presets.js'
+import type { Desk } from '../demo/chat.js'
+import { presets, programPresets } from '../demo/presets.js'
 import { buildGarment, checkPattern, drape, toSvg, type DrapeStats } from '../src/index.js'
 
 const out = process.argv[2] ?? 'out/shots'
@@ -49,6 +50,16 @@ try {
   )
   await tab.click('#fit')
   await tab.click('#reset')
+  // A refused body edit changes nothing: the program that is still running gets shown, and the summary stays true.
+  const [run, refused, summary] = await tab.evaluate(async (text) => {
+    const { desk } = window as unknown as { desk: Desk }
+    const running = desk.writeProgram(text)
+    await desk.setBody({ height: -1 })
+    const run = await running
+    return [run, await desk.setBody({ height: -1 }), desk.summary()] as const
+  }, Object.values(programPresets)[0]!)
+  if (!/^\d+ panels/.test(run) || !refused.startsWith('Error') || summary !== run)
+    throw Error(`Body edit disturbed the program: ${run} / ${refused} / ${summary}`)
   console.log(out)
 } finally {
   server.stop(true)

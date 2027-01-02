@@ -100,7 +100,8 @@ export class Panel {
     if (w) {
       const h = w.arcRadius === undefined ? -y : Math.hypot(x, y - w.arcRadius) - w.arcRadius
       const t = Math.max(0, Math.min(1, h / w.length))
-      const lerp = ([a, b]: Point) => a + (b - a) * t
+      // At the hem a + (b - a) can round a tiny width to zero.
+      const lerp = ([a, b]: Point) => (t === 1 ? b : a + (b - a) * t)
       const fraction =
         w.arcRadius === undefined ? x / lerp(w.widths) : (Math.atan2(x, w.arcRadius - y) * w.arcRadius) / w.widths[0]
       const angle = w.angle + fraction * w.span
