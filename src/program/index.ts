@@ -16,7 +16,7 @@ export class CodeError extends Error {
   constructor(
     message: string,
     readonly line: number,
-    readonly kind: 'read' | 'run' | 'endless' = 'run',
+    readonly kind: ScriptError['kind'] = 'run',
   ) {
     super(`Line ${line}: ${message}`)
     this.name = 'CodeError'
