@@ -276,7 +276,7 @@ test('triangulate rejects empty stitch interfaces with a clear error', () => {
   expect(() => triangulate(pattern)).toThrow('nonempty stitch')
 })
 
-test('interior points keep exactly the clearance distance at its limit', () => {
+test('an interior point exactly at the clearance limit is kept on every machine', () => {
   const edges = [
     line([0, 0], [0.185, 0]),
     line([0.185, 0], [0.185, 1.0923]),

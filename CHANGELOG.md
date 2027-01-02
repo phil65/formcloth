@@ -9,6 +9,7 @@
 - Automatic supports stay only where the sewn cloth can reach them together: one per group of stitched vertices, and none beside a seam that has to close across a gap. Front and back of the README's draft now hang from their middles, without edges stretched to ten times their length. Pieces that meet at one corner close too.
 - `checkPattern` refuses the same wraps as `fromJson` (negative `shoulder`, `rise`, widths, length or aspect).
 - `fromJson` copies nested `meta`. Wraps that taper to almost nothing, bodies very far from the origin and huge cloth no longer give NaN or hang.
+- `triangulate` gives the same vertices on every machine where a point lies exactly at the clearance limit.
 - A refused body edit in the studio no longer replaces the summary of the garment on show.
 
 ## [0.1.1] - 2027-01-02
