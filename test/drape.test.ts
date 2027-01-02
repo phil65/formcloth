@@ -20,6 +20,7 @@ import {
   type ClothMesh,
   type Wrap,
 } from '../src/index.js'
+import { runProgram } from '../src/program/index.js'
 import { garmentObject, mannequinObject } from '../src/three/index.js'
 import { presets } from '../demo/presets.js'
 
@@ -311,4 +312,18 @@ test('a wrap that tapers to almost nothing keeps its centre line finite at the h
   const p = new Panel('a', [line([0, 0], [0.15, 0]), quad([0.15, 0], [0.075, -0.2], [0, 0])], { wrap })
   expect(p.position([0.075, -0.1]).every(Number.isFinite)).toBeTrue()
   expect(() => triangulate(new Component([p]).assembly())).not.toThrow()
+})
+
+test('the cape program lies over the shoulders without torn edges', async () => {
+  const source = await Bun.file('examples/programs/cape.garment.ts').text()
+  const { pattern } = await runProgram(source, standardBody)
+  const { shoulderHeight, shoulders } = pattern.body
+  const cape = drape(pattern)
+  expect(stretch(cape)).toBeLessThan(3)
+  expect(cape.stats.maxStitchGap).toBeLessThan(0.001)
+  const points = cape.flat.map((_, i) => cape.positions.subarray(3 * i, 3 * i + 3))
+  expect(Math.max(...points.map(([, y]) => y!))).toBeGreaterThan(shoulderHeight)
+  // It covers both upper arms, which reach out further than the shoulders.
+  for (const side of [-1, 1])
+    expect(points.some(([x, y]) => side * x! > shoulders * 0.6 && y! > shoulderHeight - 0.15)).toBeTrue()
 })
